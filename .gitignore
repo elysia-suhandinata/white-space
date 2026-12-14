@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data (large downloads, recreated by scripts/download_data.py)
+/data/
+
+# macOS folder settings
+.DS_Store
