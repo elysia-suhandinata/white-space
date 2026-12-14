@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
     "scikit-learn>=1.10.0",
     "sentence-transformers>=6.3.0",
     "torch>=2.15.0",
