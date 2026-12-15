@@ -1,4 +1,4 @@
-"""Score three baselines that use clicks only (no article text) on validation.
+"""Score four baselines that use clicks only (no article text) on validation.
 
 Run scripts/build_dataset.py first, then:
     uv run scripts/run_baselines.py
@@ -46,9 +46,13 @@ def reverse_clicks_baseline(train: pd.DataFrame):
     return recommend
 
 
-def co_target_baseline(train: pd.DataFrame):
+def co_target_baseline(train: pd.DataFrame, weighted: bool = False):
     """For source A, find the articles B that click to A, then recommend the
-    articles C those B's send readers to, scored by the sum of share(B -> C)."""
+    articles C those B's send readers to, scored by the sum of share(B -> C).
+
+    With weighted=True, each B counts in proportion to share(B -> A), so a B
+    that sends much of its traffic to A has more say than one that rarely does.
+    """
     prev = train["prev"].to_numpy()
     curr = train["curr"].to_numpy()
     share = train["share"].to_numpy()
@@ -57,12 +61,18 @@ def co_target_baseline(train: pd.DataFrame):
 
     @functools.cache  # each source is asked for more than once
     def recommend(source: str) -> list[str]:
-        neighbours = prev[rows_into.get(source, [])]
-        if len(neighbours) == 0:
+        rows_in = rows_into.get(source, [])
+        if len(rows_in) == 0:
             return []
-        rows = np.concatenate([rows_out_of[b] for b in neighbours])
+        out_rows = [rows_out_of[b] for b in prev[rows_in]]
+        rows = np.concatenate(out_rows)
+        weights = share[rows]
+        if weighted:
+            # Repeat each B's share(B -> A) once for every C that B links to.
+            sizes = [len(r) for r in out_rows]
+            weights = weights * np.repeat(share[rows_in], sizes)
         titles, which = np.unique(curr[rows], return_inverse=True)
-        scores = np.bincount(which, weights=share[rows])
+        scores = np.bincount(which, weights=weights)
         # Best score first; ties broken alphabetically (titles are sorted).
         order = np.argsort(-scores, kind="stable")
         return [titles[i] for i in order if titles[i] != source][:K]
@@ -89,6 +99,7 @@ def main() -> None:
         "popularity": popularity_baseline(train),
         "reverse_clicks": reverse_clicks_baseline(train),
         "co_target": co_target_baseline(train),
+        "co_target_weighted": co_target_baseline(train, weighted=True),
     }
 
     tables = []
