@@ -5,17 +5,12 @@ Run scripts/build_dataset.py first, then:
 """
 
 import functools
-import sys
 
 import numpy as np
 import pandas as pd
 
 from build_dataset import PROCESSED_DIR, PROJECT_ROOT
-
-# Let Python find the code in src/. (Installing the project as a package
-# fails on this Mac: iCloud marks .venv files hidden, and Python skips them.)
-sys.path.insert(0, str(PROJECT_ROOT / "src"))
-from white_space.evaluate import K, evaluate  # noqa: E402
+from white_space.evaluate import K, evaluate
 
 RESULTS_PATH = PROJECT_ROOT / "results" / "baselines.csv"
 
