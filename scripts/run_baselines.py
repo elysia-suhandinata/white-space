@@ -1,11 +1,13 @@
-"""Score two baselines that use clicks only (no article text) on validation.
+"""Score three baselines that use clicks only (no article text) on validation.
 
 Run scripts/build_dataset.py first, then:
     uv run scripts/run_baselines.py
 """
 
+import functools
 import sys
 
+import numpy as np
 import pandas as pd
 
 from build_dataset import PROCESSED_DIR, PROJECT_ROOT
@@ -44,6 +46,30 @@ def reverse_clicks_baseline(train: pd.DataFrame):
     return recommend
 
 
+def co_target_baseline(train: pd.DataFrame):
+    """For source A, find the articles B that click to A, then recommend the
+    articles C those B's send readers to, scored by the sum of share(B -> C)."""
+    prev = train["prev"].to_numpy()
+    curr = train["curr"].to_numpy()
+    share = train["share"].to_numpy()
+    rows_into = train.groupby("curr").indices  # A -> rows B -> A
+    rows_out_of = train.groupby("prev").indices  # B -> rows B -> C
+
+    @functools.cache  # each source is asked for more than once
+    def recommend(source: str) -> list[str]:
+        neighbours = prev[rows_into.get(source, [])]
+        if len(neighbours) == 0:
+            return []
+        rows = np.concatenate([rows_out_of[b] for b in neighbours])
+        titles, which = np.unique(curr[rows], return_inverse=True)
+        scores = np.bincount(which, weights=share[rows])
+        # Best score first; ties broken alphabetically (titles are sorted).
+        order = np.argsort(-scores, kind="stable")
+        return [titles[i] for i in order if titles[i] != source][:K]
+
+    return recommend
+
+
 def main() -> None:
     splits = {
         name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
@@ -62,6 +88,7 @@ def main() -> None:
     baselines = {
         "popularity": popularity_baseline(train),
         "reverse_clicks": reverse_clicks_baseline(train),
+        "co_target": co_target_baseline(train),
     }
 
     tables = []
