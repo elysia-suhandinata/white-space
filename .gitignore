@@ -225,5 +225,8 @@ __marimo__/
 # Project data (large downloads, recreated by scripts/download_data.py)
 /data/
 
+# Fine-tuned models (written by scripts/train.py)
+/models/
+
 # macOS folder settings
 .DS_Store
