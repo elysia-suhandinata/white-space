@@ -28,7 +28,6 @@ from white_space.loss import contrastive_loss
 MODEL_NAME = "BAAI/bge-small-en-v1.5"
 MODEL_SAVE_DIR = PROJECT_ROOT / "models" / "bge-small-clicks"
 LOSS_PATH = PROJECT_ROOT / "results" / "train_loss.csv"
-RESULTS_PATH = PROJECT_ROOT / "results" / "finetuned.csv"
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 EMBEDDING_CACHE = EMBEDDINGS_DIR / "bge_small_finetuned.npz"
 BASELINE_NAME = "bge_small_finetuned"
@@ -59,6 +58,19 @@ def parse_args() -> argparse.Namespace:
             f"size {SMOKE_BATCH_SIZE}, then embed only {SMOKE_ARTICLES} "
             f"articles, score on {SMOKE_VAL_SOURCES} validation sources, "
             "and write nothing to results/finetuned.csv or the embedding cache."
+        ),
+    )
+    p.add_argument(
+        "--split", choices=("validation", "test"), default="validation",
+        help="Which held-out split to evaluate against. Default: validation.",
+    )
+    p.add_argument(
+        "--eval-only", action="store_true",
+        help=(
+            "Skip training and the embedding re-computation; load the "
+            "cached embeddings in data/processed/embeddings/ and evaluate "
+            "against --split. Appends to results/finetuned.csv for "
+            "validation, results/test_finetuned.csv for test."
         ),
     )
     return p.parse_args()
@@ -148,15 +160,24 @@ def embed_all(
     return embeddings.astype(np.float32)
 
 
-def append_result_row(table: pd.DataFrame) -> None:
-    """Add this run's rows to finetuned.csv, creating the file if needed."""
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if RESULTS_PATH.exists():
-        existing = pd.read_csv(RESULTS_PATH)
+def results_path_for(split: str) -> "Path":
+    """validation -> results/finetuned.csv; test -> results/test_finetuned.csv."""
+    stem = "finetuned" if split == "validation" else f"{split}_finetuned"
+    return PROJECT_ROOT / "results" / f"{stem}.csv"
+
+
+def append_result_row(table: pd.DataFrame, split: str) -> None:
+    """Add this run's rows to the appropriate finetuned CSV, creating it
+    if needed."""
+    out = results_path_for(split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        existing = pd.read_csv(out)
         combined = pd.concat([existing, table], ignore_index=True)
     else:
         combined = table
-    combined.to_csv(RESULTS_PATH, index=False)
+    combined.to_csv(out, index=False)
+    return out
 
 
 def smoke_subset(
@@ -184,8 +205,52 @@ def smoke_subset(
     return sorted(needed | set(extras)), small_val
 
 
+def _eval_from_cache(split: str) -> None:
+    """Load the cached fine-tuned embeddings and evaluate on `split`.
+
+    Skips training, model loading, and re-embedding. Used by the
+    --eval-only path and for the test-set run."""
+    if not EMBEDDING_CACHE.exists():
+        raise SystemExit(
+            f"Expected cached embeddings at {EMBEDDING_CACHE}. Run "
+            "scripts/train.py (without --eval-only) once first."
+        )
+    splits = {
+        name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
+        for name in ("train", "validation", "test")
+    }
+    train, evalsplit = splits["train"], splits[split]
+    full_articles = sorted(
+        pd.concat([s[c] for s in splits.values() for c in ("prev", "curr")])
+        .unique()
+        .tolist()
+    )
+    data = np.load(EMBEDDING_CACHE, allow_pickle=False)
+    if data["titles"].tolist() != full_articles:
+        raise SystemExit(
+            f"Cached embeddings at {EMBEDDING_CACHE} do not match the "
+            "current article set. Re-run scripts/train.py to refresh."
+        )
+    embeddings = data["embeddings"]
+    print(
+        f"Loaded {len(full_articles):,} cached fine-tuned embeddings "
+        f"({embeddings.shape[1]} dims). Evaluating on {split}."
+    )
+    recommend = dense_cosine_baseline(embeddings, full_articles)
+    table = evaluate(recommend, evalsplit, train, full_articles)
+    table = table.assign(baseline=BASELINE_NAME)
+    table = table[["baseline"] + [c for c in table.columns if c != "baseline"]]
+    print()
+    print(table.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    out = append_result_row(table, split)
+    print(f"\nAppended to {out}")
+
+
 def main() -> None:
     args = parse_args()
+    if args.eval_only:
+        _eval_from_cache(args.split)
+        return
     if args.smoke:
         # Force the shrunk settings regardless of what the user passed.
         args.max_pairs = SMOKE_MAX_PAIRS
@@ -204,7 +269,7 @@ def main() -> None:
         name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
         for name in ("train", "validation", "test")
     }
-    train, validation = splits["train"], splits["validation"]
+    train, validation = splits["train"], splits[args.split]
     full_articles = sorted(
         pd.concat([s[c] for s in splits.values() for c in ("prev", "curr")])
         .unique()
@@ -295,8 +360,8 @@ def main() -> None:
     if args.smoke:
         print("\nSmoke run: nothing appended to results/finetuned.csv")
     else:
-        append_result_row(table)
-        print(f"\nAppended to {RESULTS_PATH}")
+        out = append_result_row(table, args.split)
+        print(f"\nAppended to {out}")
 
 
 if __name__ == "__main__":

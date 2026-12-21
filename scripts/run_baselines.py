@@ -1,4 +1,4 @@
-"""Score baselines on validation.
+"""Score baselines on validation or test.
 
 Four use clicks only: popularity, reverse_clicks, co_target, co_target_weighted.
 Four use article intros: tfidf and three pretrained sentence-embedding models
@@ -7,8 +7,10 @@ embeddings are cached in data/processed/embeddings/ so each model runs once.
 
 Run scripts/build_dataset.py and scripts/fetch_text.py first, then:
     uv run scripts/run_baselines.py
+    uv run scripts/run_baselines.py --split test
 """
 
+import argparse
 import functools
 import subprocess
 import sys
@@ -22,8 +24,6 @@ from sklearn.preprocessing import normalize
 
 from build_dataset import PROCESSED_DIR, PROJECT_ROOT
 from white_space.evaluate import K, evaluate
-
-RESULTS_PATH = PROJECT_ROOT / "results" / "baselines.csv"
 TEXT_PATH = PROCESSED_DIR / "article_text.parquet"
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 
@@ -222,20 +222,36 @@ def tfidf_baseline(texts: list[str], articles: list[str]):
     return recommend
 
 
+def results_path_for(split: str) -> "Path":
+    """validation -> results/baselines.csv; test -> results/test_baselines.csv."""
+    stem = "baselines" if split == "validation" else f"{split}_baselines"
+    return PROJECT_ROOT / "results" / f"{stem}.csv"
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--split", choices=("validation", "test"), default="validation",
+        help="Which held-out split to score against. Default: validation.",
+    )
+    return p.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     splits = {
         name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
         for name in ("train", "validation", "test")
     }
-    train, validation = splits["train"], splits["validation"]
+    train, held_out = splits["train"], splits[args.split]
     # The full article set: every title in any split.
     articles = sorted(
         pd.concat([s[col] for s in splits.values() for col in ("prev", "curr")])
         .unique()
         .tolist()
     )
-    print(f"Articles: {len(articles):,}. Validation sources: "
-          f"{validation['prev'].nunique():,}")
+    print(f"Articles: {len(articles):,}. {args.split.title()} sources: "
+          f"{held_out['prev'].nunique():,}")
 
     texts = load_texts(articles)
     missing = sum(1 for t in texts if not t)
@@ -257,21 +273,22 @@ def main() -> None:
 
     tables = []
     for name, recommend in baselines.items():
-        lengths = pd.Series([len(recommend(s)) for s in validation["prev"].unique()])
+        lengths = pd.Series([len(recommend(s)) for s in held_out["prev"].unique()])
         print(f"{name}: {(lengths < K).mean():.1%} of sources get fewer than {K} "
               f"recommendations, {(lengths == 0).mean():.1%} get none")
-        table = evaluate(recommend, validation, train, articles)
+        table = evaluate(recommend, held_out, train, articles)
         tables.append(table.assign(baseline=name))
 
     results = pd.concat(tables, ignore_index=True)
     results = results[["baseline"] + [c for c in results.columns if c != "baseline"]]
 
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(RESULTS_PATH, index=False)
+    out = results_path_for(args.split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    results.to_csv(out, index=False)
 
     print()
     print(results.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
-    print(f"\nSaved to {RESULTS_PATH}")
+    print(f"\nSaved to {out}")
 
 
 if __name__ == "__main__":

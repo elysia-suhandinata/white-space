@@ -1,24 +1,28 @@
 """Compare the fine-tuned encoder to its pretrained starting point.
 
-For every validation source we take the top 10 recommendations under the
-baseline BAAI/bge-small-en-v1.5 embeddings and under bge_small_finetuned,
-then label each recommended article:
+For every source in the chosen split (validation or test) we take the
+top 10 recommendations under the baseline BAAI/bge-small-en-v1.5
+embeddings and under bge_small_finetuned, then label each recommended
+article:
     both             in both top-10 lists
     behavioral_only  only in the fine-tuned top-10
     semantic_only    only in the baseline top-10
 
 For each label we report how many recommendations, the fraction that are
-real clicked targets in validation, and mean novelty, both over all pairs
-and over the not_reverse_in_train subset (the harder split: pairs whose
-reverse edge is not already in train).
+real clicked targets in the chosen split, and mean novelty, both over
+all pairs and over the not_reverse_in_train subset (the harder split:
+pairs whose reverse edge is not already in train).
 
-We also draw two figures to results/figures/:
+We also draw two figures to results/figures/ (validation only):
     relevance_novelty.png   NDCG@10 vs novelty on not_reverse_in_train
     train_loss.png          the fine-tuning loss curve, smoothed
 
 Run after scripts/run_baselines.py and scripts/train.py:
     uv run scripts/disagreement.py
+    uv run scripts/disagreement.py --split test
 """
+
+import argparse
 
 import numpy as np
 import pandas as pd
@@ -31,10 +35,23 @@ FIGURES_DIR = RESULTS_DIR / "figures"
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 BASELINE_EMB = EMBEDDINGS_DIR / "BAAI__bge-small-en-v1.5.npz"
 FINETUNED_EMB = EMBEDDINGS_DIR / "bge_small_finetuned.npz"
-DISAGREEMENT_PATH = RESULTS_DIR / "disagreement.csv"
 BASELINES_CSV = RESULTS_DIR / "baselines.csv"
 FINETUNED_CSV = RESULTS_DIR / "finetuned.csv"
 LOSS_CSV = RESULTS_DIR / "train_loss.csv"
+
+
+def disagreement_path(split: str):
+    stem = "disagreement" if split == "validation" else f"{split}_disagreement"
+    return RESULTS_DIR / f"{stem}.csv"
+
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--split", choices=("validation", "test"), default="validation",
+        help="Which held-out split to use. Default: validation.",
+    )
+    return p.parse_args()
 
 LABELS = ["both", "behavioral_only", "semantic_only"]
 
@@ -71,18 +88,19 @@ def summarise(
 
 
 def main() -> None:
+    args = parse_args()
     splits = {
         name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
         for name in ("train", "validation", "test")
     }
-    train, validation = splits["train"], splits["validation"]
+    train, validation = splits["train"], splits[args.split]
     articles = sorted(
         pd.concat([s[c] for s in splits.values() for c in ("prev", "curr")])
         .unique()
         .tolist()
     )
     title_to_idx = {t: i for i, t in enumerate(articles)}
-    print(f"Articles: {len(articles):,}. Validation sources: "
+    print(f"Articles: {len(articles):,}. {args.split.title()} sources: "
           f"{validation['prev'].nunique():,}")
 
     baseline_emb = load_embeddings(BASELINE_EMB, articles)
@@ -162,12 +180,13 @@ def main() -> None:
             rows.append(row)
     table = pd.DataFrame(rows)
 
-    DISAGREEMENT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    table.to_csv(DISAGREEMENT_PATH, index=False)
+    out = disagreement_path(args.split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(out, index=False)
 
     print()
     print(table.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
-    print(f"\nSaved to {DISAGREEMENT_PATH}")
+    print(f"\nSaved to {out}")
 
     print("\n10 sources with behavioral_only recs that were real clicks:")
     for source, recs in behavioral_examples:
@@ -177,7 +196,12 @@ def main() -> None:
     for source, recs in semantic_examples:
         print(f"  {source} -> {', '.join(recs)}")
 
-    make_figures()
+    # Figures only redraw for the validation default; test runs just
+    # produce the CSV alongside the headline numbers.
+    if args.split == "validation":
+        make_figures()
+    else:
+        print("\n--split test: skipped figure regeneration.")
 
 
 def make_figures() -> None:

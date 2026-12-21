@@ -1,18 +1,21 @@
-"""Score the curiosity slider at five positions on validation.
+"""Score the curiosity slider at five positions on validation or test.
 
-For each curiosity in [-1, -0.5, 0, 0.5, 1] we build a recommender that
-reranks the behavioural top 100 by the blend defined in
+For each curiosity in [0, 0.25, 0.5, 0.75, 1] we build a recommender
+that reranks the candidates by the blend defined in
 white_space.recommend.curiosity_rerank, then evaluate it with
-white_space.evaluate.evaluate on the validation split.
+white_space.evaluate.evaluate on the chosen split.
 
-Also redraws results/figures/relevance_novelty.png to overlay the slider
-positions as a connected line on top of the baseline / fine-tuned points.
+Validation runs also redraw results/figures/relevance_novelty.png to
+overlay the slider positions as a connected line on top of the baseline
+/ fine-tuned points. Test runs just write results/test_slider.csv.
 
 Run after scripts/run_baselines.py, scripts/train.py and
 scripts/disagreement.py:
     uv run scripts/slider_eval.py
+    uv run scripts/slider_eval.py --split test
 """
 
+import argparse
 import time
 
 import numpy as np
@@ -26,7 +29,11 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 FIGURES_DIR = RESULTS_DIR / "figures"
 BASELINES_CSV = RESULTS_DIR / "baselines.csv"
 FINETUNED_CSV = RESULTS_DIR / "finetuned.csv"
-SLIDER_CSV = RESULTS_DIR / "slider.csv"
+
+
+def slider_path(split: str):
+    stem = "slider" if split == "validation" else f"{split}_slider"
+    return RESULTS_DIR / f"{stem}.csv"
 
 EMBEDDINGS_DIR = PROCESSED_DIR / "embeddings"
 SEMANTIC_EMB = EMBEDDINGS_DIR / "BAAI__bge-small-en-v1.5.npz"
@@ -58,18 +65,28 @@ def make_recommender(
     return recommend
 
 
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--split", choices=("validation", "test"), default="validation",
+        help="Which held-out split to score against. Default: validation.",
+    )
+    return p.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
     splits = {
         name: pd.read_parquet(PROCESSED_DIR / f"{name}.parquet")
         for name in ("train", "validation", "test")
     }
-    train, validation = splits["train"], splits["validation"]
+    train, validation = splits["train"], splits[args.split]
     articles = sorted(
         pd.concat([s[col] for s in splits.values() for col in ("prev", "curr")])
         .unique()
         .tolist()
     )
-    print(f"Articles: {len(articles):,}. Validation sources: "
+    print(f"Articles: {len(articles):,}. {args.split.title()} sources: "
           f"{validation['prev'].nunique():,}")
 
     sem = np.load(SEMANTIC_EMB, allow_pickle=False)
@@ -101,11 +118,15 @@ def main() -> None:
         ["curiosity", "position"]
         + [c for c in results.columns if c not in ("curiosity", "position")]
     ]
-    SLIDER_CSV.parent.mkdir(parents=True, exist_ok=True)
-    results.to_csv(SLIDER_CSV, index=False)
-    print(f"\nSaved {SLIDER_CSV}")
+    out = slider_path(args.split)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    results.to_csv(out, index=False)
+    print(f"\nSaved {out}")
 
-    redraw_relevance_novelty(results)
+    if args.split == "validation":
+        redraw_relevance_novelty(results)
+    else:
+        print("--split test: skipped relevance_novelty.png regeneration.")
 
 
 def redraw_relevance_novelty(slider_results: pd.DataFrame) -> None:
