@@ -1806,6 +1806,7 @@ async function renderLab() {
   labEl.appendChild(container);
 
   container.appendChild(renderLabHeader(ctx));
+  container.appendChild(renderLabAbout(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1857,6 +1858,23 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 2 — About White Space
+ * ---------------------------------------------------------- */
+
+function renderLabAbout(_ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+  section.innerHTML = `
+    <h2>About White Space</h2>
+    <div class="lab-section-body">
+      <p class="lead">White Space was inspired by SmallUniverse, a daily browser game where players connect seemingly unrelated topics. I wanted to explore whether the same idea could be applied to research and knowledge discovery.</p>
+      <p class="secondary">Many recommendation tools identify related topics based on text similarity. This project investigates whether learning from how people navigate Wikipedia can uncover connections that these models miss.</p>
+    </div>
+  `;
+  return section;
 }
 
 /* ------------------------------------------------------------
