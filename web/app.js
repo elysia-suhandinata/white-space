@@ -1811,6 +1811,7 @@ async function renderLab() {
   container.appendChild(renderLabPerformance(ctx));
   container.appendChild(renderLabRelevanceNovelty(ctx));
   container.appendChild(renderLabTraining(ctx));
+  container.appendChild(renderLabLimitations(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1862,6 +1863,20 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 7 — Limitations
+ * ---------------------------------------------------------- */
+
+function renderLabLimitations(_ctx) {
+  const section = document.createElement("div");
+  section.className = "lab-limitations";
+  section.innerHTML = `
+    <h2>Limitations</h2>
+    <p>Wikipedia clicks are influenced by existing hyperlinks, article popularity, and current events. The results demonstrate improved prediction of reader behavior, but further research is needed to establish whether the recommendations improve knowledge discovery.</p>
+  `;
+  return section;
 }
 
 /* ------------------------------------------------------------
