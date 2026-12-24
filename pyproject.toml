@@ -1,7 +1,7 @@
 [project]
 name = "white-space"
 version = "0.1.0"
-description = "Add your description here"
+description = "A Wikipedia recommender fine-tuned on reader clicks, compared against text similarity, with a web app for exploring where the two disagree."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

@@ -19,7 +19,10 @@
 Individual final project for a deep learning course. Goal: learn which
 Wikipedia articles people actually click to next, and test whether a model
 trained on those clicks surfaces more interesting connections than plain
-text similarity. End state: an Obsidian plugin backed by a Python API.
+text similarity. End state: a FastAPI backend serving a vanilla-JS/D3 web
+app at /, with three views — Explore (grow a map comparing the two models
+from one topic), My notes (related topics a folder of markdown notes does
+not mention) and Model Lab (experimental results).
 
 - Data pipeline, run in order with `uv run scripts/<name>.py`:
   `download_data.py` → `build_dataset.py` → `fetch_text.py` →

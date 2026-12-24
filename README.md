@@ -1,16 +1,28 @@
 # white space.
 
 Two Wikipedia recommenders, side by side. One scores articles by text
-similarity on their intros; the other is a BGE encoder we fine-tuned on
+similarity on their intros; the other is a BGE encoder I fine-tuned on
 the November 2026 Wikipedia clickstream, so it scores them by how
 readers actually move from one article to the next. The web app lets
 you compare the two models as a growing map of articles, slide a
 "curiosity" dial between them and pool suggestions across a folder of
 markdown notes.
 
+## The app
+
+Three views share one page:
+
+- **Explore** — start from one topic and grow a map comparing the two
+  models.
+- **My notes** — related topics a folder of markdown notes does not
+  mention.
+- **Model Lab** — the experimental results.
+
+![explore view](docs/explore.png)
+
 ## Headline results
 
-Held-out **test** split, `not_reverse_in_train` pairs — the honest
+Held-out **test** split, `not_reverse_in_train` pairs — the stricter
 subset: every pair whose reverse edge is *not* already in train. The
 validation split (`results/baselines.csv`, `results/finetuned.csv`)
 matches these numbers within 0.006 of absolute NDCG@10 on every row.
@@ -26,7 +38,10 @@ matches these numbers within 0.006 of absolute NDCG@10 on every row.
 | BAAI/bge-small-en-v1.5 | 0.093 | 0.180 | 17.17 |
 | **bge_small_finetuned** | **0.123** | **0.226** | **17.52** |
 
-![relevance vs novelty](results/figures/relevance_novelty.png)
+Reverse clicks is omitted because it scores zero on this subset by
+construction.
+
+![relevance vs novelty](results/figures/relevance_novelty_test.png)
 
 Where the two models agreed, the pick was a real reader click **35.3%**
 of the time on test. Where only the click-trained model picked, it was
@@ -34,7 +49,7 @@ a real click **14.5%** of the time — about **2× the 7.0%** share of
 picks only the text-similarity model made. These percentages are a
 lower bound on the real hit rate; the test split lists only a handful
 of clicks per source, so good recommendations people did not happen to
-click there still count as misses. (Validation: 35.7% / 14.5% / 7.4%
+click there still count as misses. (Validation: 35.6% / 14.5% / 7.4%
 on the same labels.)
 
 ![training loss](results/figures/train_loss.png)
@@ -51,10 +66,10 @@ uv run uvicorn white_space.api:app         # serves on http://127.0.0.1:8000
 
 `fetch_artifacts.py` pulls the prebuilt bundle from
 `https://github.com/elysia-suhandinata/white-space/releases/tag/data-v1`:
-the fine-tuned encoder, both embedding caches the app needs, the four
-processed parquet splits and the Wikipedia intros. Nothing is trained
-and nothing is re-embedded. The archive is 643 MB; your wallclock for
-the quick start depends on your network.
+the fine-tuned encoder, both embedding caches the app needs, the three
+processed splits and the article text file. Nothing is trained and
+nothing is re-embedded. The archive is 643 MB; your wallclock for the
+quick start depends on your network.
 
 The front end is served at `/` from the same uvicorn process; open
 `http://127.0.0.1:8000` in a browser.
@@ -75,9 +90,10 @@ uv run scripts/download_data.py
 uv run scripts/build_dataset.py
 
 # 3. Scrape article intros from Wikipedia for every article in the
-#    dataset. Our run took roughly 2 hours at ~700-870 titles/min via
-#    batched MediaWiki extracts requests. Resumable.
-uv run scripts/fetch_text.py
+#    dataset. My run took roughly 2 hours at ~700-870 titles/min via
+#    batched MediaWiki extracts requests. Resumable. Wikipedia asks
+#    for a contact address in the User-Agent, so pass --contact.
+uv run scripts/fetch_text.py --contact you@example.com
 
 # 4. All eight baselines on the chosen split. The click-only and
 #    tf-idf steps are fast; the dominant cost is computing sentence
@@ -164,7 +180,7 @@ web/                Vanilla-JS / D3 front end served by FastAPI
 
 ## Citations
 
-- Wulczyn, E. & Taraborelli, D. *Wikipedia Clickstream*. figshare, 2017.
+- Wulczyn, E. & Taraborelli, D. *Wikipedia Clickstream*. figshare, 2015.
   <https://doi.org/10.6084/m9.figshare.1305770>.
 - Xiao, S., Liu, Z., Zhang, P. & Muennighoff, N. *C-Pack: Packaged
   Resources To Advance General Chinese Embedding*. arXiv:2309.07597,
