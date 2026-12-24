@@ -1808,6 +1808,7 @@ async function renderLab() {
   container.appendChild(renderLabHeader(ctx));
   container.appendChild(renderLabAbout(ctx));
   container.appendChild(renderLabHowItWorks(ctx));
+  container.appendChild(renderLabPerformance(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1859,6 +1860,223 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 4 — Model performance
+ * ---------------------------------------------------------- */
+
+// Row order the copy asks for, bottom-to-top. Used by the bar chart.
+const PERF_ORDER = [
+  "popularity",
+  "co_target",
+  "all-MiniLM-L6-v2",
+  "all-mpnet-base-v2",
+  "BAAI/bge-small-en-v1.5",
+  "tfidf",
+  "co_target_weighted",
+  "bge_small_finetuned",
+];
+const PERF_DISPLAY = {
+  "popularity": "Most popular",
+  "co_target": "Co-target",
+  "co_target_weighted": "Co-target (weighted)",
+  "tfidf": "TF-IDF",
+  "all-MiniLM-L6-v2": "MiniLM",
+  "all-mpnet-base-v2": "MPNet",
+  "BAAI/bge-small-en-v1.5": "BGE-small (original)",
+  "bge_small_finetuned": "BGE-small (fine-tuned)",
+};
+
+function renderLabPerformance(ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+
+  const body = document.createElement("div");
+  body.className = "lab-section-body";
+
+  const h2 = document.createElement("h2");
+  h2.textContent = "Model performance";
+  section.appendChild(h2);
+
+  const lead = document.createElement("p");
+  lead.className = "lead";
+  lead.textContent = "The fine-tuned model was evaluated against eight baselines. Compared with the original BGE-small model, fine-tuning improved Recall@10 by 32% and NDCG@10 by 25%.";
+  body.appendChild(lead);
+
+  // The bar chart card.
+  const chartCard = document.createElement("div");
+  chartCard.className = "lab-card";
+  chartCard.appendChild(renderLabBarChart(ctx));
+  body.appendChild(chartCard);
+
+  // Metric definitions.
+  const split = document.createElement("div");
+  split.className = "lab-metric-split";
+  split.innerHTML = `
+    <div class="lab-metric">
+      <h4>Recall@10</h4>
+      <p>The proportion of observed reader destinations recovered in the top ten recommendations.</p>
+    </div>
+    <div class="lab-metric">
+      <h4>NDCG@10</h4>
+      <p>How effectively those destinations are ranked, giving greater weight to more frequently clicked destinations.</p>
+    </div>
+  `;
+  body.appendChild(split);
+
+  const p = document.createElement("p");
+  p.textContent = "The fine-tuned model achieved the highest NDCG@10 while nearly matching the recall of the strongest click-based baseline.";
+  body.appendChild(p);
+
+  // Subheading: Recommendation overlap.
+  const sub = document.createElement("h3");
+  sub.className = "lab-subheading";
+  sub.textContent = "Recommendation overlap";
+  body.appendChild(sub);
+
+  const pct1 = v => (v * 100).toFixed(1) + "%";
+  const overlap = document.createElement("div");
+  overlap.className = "lab-overlap";
+  overlap.innerHTML = `
+    <div class="lab-card">
+      <div class="lab-overlap-label shared">SHARED</div>
+      <div class="lab-overlap-num shared">${pct1(ctx.shared)}</div>
+    </div>
+    <div class="lab-card amber">
+      <div class="lab-overlap-label discovery">DISCOVERY</div>
+      <div class="lab-overlap-num discovery">${pct1(ctx.discovery)}</div>
+    </div>
+    <div class="lab-card">
+      <div class="lab-overlap-label semantic">TEXT MATCH</div>
+      <div class="lab-overlap-num semantic">${pct1(ctx.textMatch)}</div>
+    </div>
+  `;
+  body.appendChild(overlap);
+
+  const cap = document.createElement("p");
+  cap.className = "lab-caption";
+  cap.textContent = "Percentage of recommendations in each category that matched observed reader clicks on the stricter test subset.";
+  body.appendChild(cap);
+
+  const p2 = document.createElement("p");
+  p2.textContent = "Recommendations unique to the fine-tuned model were approximately twice as likely to match observed clicks as those unique to the original model.";
+  body.appendChild(p2);
+
+  section.appendChild(body);
+  return section;
+}
+
+/* Horizontal grouped bars drawn natively in SVG on the dark card.
+ * One row per method; Recall@10 above (sage), NDCG@10 below (slate);
+ * the last (fine-tuned) row's NDCG bar, label and value render in amber
+ * semi-bold. Values printed at the end of each bar. 0–0.25 scale. */
+function renderLabBarChart(ctx) {
+  const rows = PERF_ORDER.map(name => {
+    const r = ctx.allRows.find(x => x["baseline"] === name && x["group"] === "not_reverse_in_train");
+    return r ? { ...r, display: PERF_DISPLAY[name] } : null;
+  }).filter(Boolean);
+
+  const widthRef = labEl.clientWidth || window.innerWidth;
+  const outerW = Math.min(820, Math.max(520, widthRef - 220));
+  const labelW = 210;
+  const paddingL = 20;
+  const paddingR = 48;
+  const rowH = 46;
+  const barH = 8;
+  const barGap = 6;
+  const topGap = 12;
+  const H = rowH * rows.length + topGap;
+  const chartX0 = paddingL + labelW;
+  const chartX1 = outerW - paddingR;
+  const xScale = d3.scaleLinear().domain([0, 0.25]).range([chartX0, chartX1]);
+
+  const head = document.createElement("div");
+  head.className = "lab-chart-head";
+  head.innerHTML = `
+    <div class="lab-chart-legend">
+      <span><span class="sw recall"></span>Recall@10</span>
+      <span><span class="sw ndcg"></span>NDCG@10</span>
+    </div>
+    <div class="lab-chart-note">Stricter test subset · seven of eight baselines shown</div>
+  `;
+
+  const wrap = document.createElement("div");
+  wrap.appendChild(head);
+
+  const svg = d3.create("svg")
+    .attr("class", "lab-bar-chart")
+    .attr("viewBox", `0 0 ${outerW} ${H + 24}`)
+    .attr("preserveAspectRatio", "xMidYMid meet");
+
+  // X-axis ticks (0, 0.05, 0.10, 0.15, 0.20, 0.25) drawn as a baseline.
+  const ticks = [0, 0.05, 0.10, 0.15, 0.20, 0.25];
+  const axisY = H + 8;
+  svg.append("line")
+    .attr("class", "axis-line")
+    .attr("x1", chartX0).attr("x2", chartX1)
+    .attr("y1", axisY).attr("y2", axisY);
+  for (const t of ticks) {
+    const x = xScale(t);
+    svg.append("line")
+      .attr("class", "axis-line")
+      .attr("x1", x).attr("x2", x)
+      .attr("y1", axisY).attr("y2", axisY + 4);
+    svg.append("text")
+      .attr("class", "axis-tick")
+      .attr("x", x).attr("y", axisY + 16)
+      .attr("text-anchor", "middle")
+      .text(t.toFixed(2));
+  }
+
+  rows.forEach((r, i) => {
+    const yTop = topGap + i * rowH;
+    const isHL = r["baseline"] === "bge_small_finetuned";
+
+    // Method label, right-aligned in the 210px column.
+    svg.append("text")
+      .attr("class", "method-label" + (isHL ? " highlight" : ""))
+      .attr("x", paddingL + labelW - 10)
+      .attr("y", yTop + rowH / 2 + 4)
+      .text(r.display);
+
+    // Recall bar + value.
+    const recall = r["recall_at_10"] || 0;
+    const recallW = Math.max(0, xScale(recall) - chartX0);
+    const recallY = yTop + rowH / 2 - barH - barGap / 2;
+    svg.append("rect")
+      .attr("class", "bar-recall")
+      .attr("x", chartX0)
+      .attr("y", recallY)
+      .attr("width", recallW)
+      .attr("height", barH);
+    svg.append("text")
+      .attr("class", "bar-value")
+      .attr("x", chartX0 + recallW + 6)
+      .attr("y", recallY + barH - 1)
+      .text(recall.toFixed(4));
+
+    // NDCG bar + value.
+    const ndcg = r["ndcg_at_10"] || 0;
+    const ndcgW = Math.max(0, xScale(ndcg) - chartX0);
+    const ndcgY = yTop + rowH / 2 + barGap / 2;
+    svg.append("rect")
+      .attr("class", "bar-ndcg" + (isHL ? " highlight" : ""))
+      .attr("x", chartX0)
+      .attr("y", ndcgY)
+      .attr("width", ndcgW)
+      .attr("height", barH);
+    svg.append("text")
+      .attr("class", "bar-value" + (isHL ? " highlight" : ""))
+      .attr("x", chartX0 + ndcgW + 6)
+      .attr("y", ndcgY + barH - 1)
+      .text(ndcg.toFixed(4));
+  });
+
+  const svgNode = svg.node();
+  svgNode.style.height = `${H + 36}px`;
+  wrap.appendChild(svgNode);
+  return wrap;
 }
 
 /* ------------------------------------------------------------
