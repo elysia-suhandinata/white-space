@@ -1842,13 +1842,7 @@ async function renderLab() {
   try { data = await api("/api/results"); }
   catch (err) { labEl.innerHTML = `<p class="muted">Failed: ${err.message}</p>`; return; }
 
-  let ctx;
-  try { ctx = extractLabNumbers(data); }
-  catch (err) {
-    labEl.innerHTML = `<p class="muted" style="color:#d87a6c;">Model Lab halted: ${err.message}</p>`;
-    console.error(err);
-    return;
-  }
+  const ctx = extractLabNumbers(data);
 
   labEl.innerHTML = "";
   const container = document.createElement("div");
@@ -1864,9 +1858,10 @@ async function renderLab() {
   container.appendChild(renderLabLimitations(ctx));
 }
 
-/* Pull every measured value the lab needs from the test CSVs. Every
- * number on the page must match these; a mismatch between the copy
- * (hard-coded below) and the file aborts the render. */
+/* Pull every measured value the lab needs from the test CSVs. The copy
+ * vs. CSV comparison that used to run here now lives in
+ * scripts/check_copy.py so a stale number cannot replace the page with
+ * an error for a visitor. */
 function extractLabNumbers(data) {
   const findCsv = n => data.csvs.find(t => t.name === n);
   const notRev = r => r["group"] === "not_reverse_in_train";
@@ -1878,34 +1873,19 @@ function extractLabNumbers(data) {
 
   const bge = row("BAAI/bge-small-en-v1.5");
   const fin = row("bge_small_finetuned");
-  if (!bge || !fin) {
-    throw new Error("missing BGE-small or fine-tuned row in test_*.csv");
-  }
 
-  const recallImp = ((fin.recall_at_10 - bge.recall_at_10) / bge.recall_at_10) * 100;
-  const ndcgImp = ((fin.ndcg_at_10 - bge.ndcg_at_10) / bge.ndcg_at_10) * 100;
+  const recallImp = bge && fin
+    ? ((fin.recall_at_10 - bge.recall_at_10) / bge.recall_at_10) * 100
+    : null;
+  const ndcgImp = bge && fin
+    ? ((fin.ndcg_at_10 - bge.ndcg_at_10) / bge.ndcg_at_10) * 100
+    : null;
 
   const dRows = findCsv("test_disagreement.csv")?.rows || [];
   const dRow = lab => dRows.find(r => r.label === lab && notRev(r));
   const shared = dRow("both")?.fraction_real;
   const discovery = dRow("behavioral_only")?.fraction_real;
   const textMatch = dRow("semantic_only")?.fraction_real;
-
-  // Copy -> measured sanity checks. If one disagrees, stop rendering.
-  const copyNumbers = [
-    ["NDCG improvement", 25, Math.round(ndcgImp), 0.5],
-    ["Recall improvement", 32, Math.round(recallImp), 0.5],
-    ["Shared hit rate",     35.3, Math.round(shared * 1000) / 10, 0.05],
-    ["Discovery hit rate",  14.5, Math.round(discovery * 1000) / 10, 0.05],
-    ["Text match hit rate", 7.0, Math.round(textMatch * 1000) / 10, 0.05],
-  ];
-  for (const [name, copy, measured, tol] of copyNumbers) {
-    if (Math.abs(copy - measured) > tol) {
-      throw new Error(
-        `${name}: copy says ${copy}, measured ${measured}. Update the copy or the results CSV.`,
-      );
-    }
-  }
 
   return {
     data, allRows,
