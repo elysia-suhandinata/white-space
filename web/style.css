@@ -351,6 +351,14 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   pointer-events: none;
   z-index: 5;
 }
+/* My notes ignores the curiosity slider (see /api/whitespace), and
+ * suggestions are only ever labelled "both" or "behavioral only" (the
+ * pool is behavioural; semantic acts as a shared/disc discriminator).
+ * Hide the slider and the Text-match chip on that view so they aren't
+ * dead UI; Shared and Discovery still filter the kept list. */
+#app[data-view="whitespace"] #curiosity { display: none; }
+#app[data-view="whitespace"] .filter-chip[data-group="semantic only"] { display: none; }
+
 #app[data-view="lab"] #view-explainer,
 #app[data-view="whitespace"] #view-explainer {
   display: none;

@@ -165,11 +165,14 @@
         </div>
 
         <div class="vault-group-label">Your notes</div>
-        <div class="vault-row">
-          <input type="radio" id="vault-own" name="vault-src" value="own">
+        <div class="vault-row vault-row-disabled">
+          <input type="radio" id="vault-own" name="vault-src" value="own" disabled>
           <label for="vault-own">
             <div class="vault-title">Use my own folder</div>
-            <div class="vault-sub">A folder of markdown notes</div>
+            <div class="vault-sub">
+              Runs in the
+              <a href="https://github.com/elysia-suhandinata/white-space" target="_blank" rel="noopener">local version</a>.
+            </div>
           </label>
         </div>
         <div id="vault-own-fields" hidden>
@@ -224,6 +227,14 @@
     <!-- Model Lab (editorial publication). -->
     <section id="lab" class="lab" hidden></section>
   </main>
+
+  <!-- Static-build footer. Visible on landing, Explore, My notes and
+       Model Lab; floats above the canvas so it doesn't shrink the
+       graph area. -->
+  <footer id="site-footer">
+    Demo of White Space ·
+    <a href="https://github.com/elysia-suhandinata/white-space" target="_blank" rel="noopener">Source on GitHub</a>
+  </footer>
 
   <script src="./vendor/d3.min.js"></script>
   <script src="./app.js"></script>

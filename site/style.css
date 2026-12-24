@@ -351,6 +351,14 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   pointer-events: none;
   z-index: 5;
 }
+/* My notes ignores the curiosity slider (see /api/whitespace), and
+ * suggestions are only ever labelled "both" or "behavioral only" (the
+ * pool is behavioural; semantic acts as a shared/disc discriminator).
+ * Hide the slider and the Text-match chip on that view so they aren't
+ * dead UI; Shared and Discovery still filter the kept list. */
+#app[data-view="whitespace"] #curiosity { display: none; }
+#app[data-view="whitespace"] .filter-chip[data-group="semantic only"] { display: none; }
+
 #app[data-view="lab"] #view-explainer,
 #app[data-view="whitespace"] #view-explainer {
   display: none;
@@ -824,6 +832,9 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 .vault-row:has(input:checked) { border-color: var(--accent); }
 .vault-row input[type="radio"] { margin-top: 3px; accent-color: var(--accent); }
 .vault-row label { cursor: pointer; }
+.vault-row-disabled { opacity: 0.6; cursor: default; }
+.vault-row-disabled label { cursor: default; }
+.vault-row-disabled .vault-sub a { color: var(--text-secondary); text-decoration: underline; }
 .vault-title {
   font-size: 14.5px;
   color: var(--text-primary);
@@ -1376,3 +1387,29 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   .lab-stat-strip > div:first-child { border-top: none; }
   .lab-stat-num { font-size: 44px; }
 }
+
+/* Static-build footer. Lives bottom-left on every view because the
+ * other bottom corners are taken (Explore and My notes have
+ * map-controls on the bottom-right, and a bottom-centre footer collides
+ * with them below ~1600px wide). The row is pointer-events: none so
+ * only the link captures clicks, and the canvas keeps the whole area
+ * under it. */
+#site-footer {
+  position: fixed;
+  left: 18px;
+  bottom: 12px;
+  z-index: 5;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  pointer-events: none;
+  white-space: nowrap;
+}
+#site-footer a {
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+#site-footer a:hover { color: var(--text-secondary); text-decoration-color: var(--text-secondary); }

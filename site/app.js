@@ -1735,16 +1735,45 @@ function wsClearLoadError() {
   wsEmptyError.textContent = "";
 }
 
-async function loadWhitespace() {
-  // My notes requires the fine-tuned encoder to embed the markdown
-  // notes at runtime. The static build will ship pre-computed results
-  // for the two example collections; until then, show a short placeholder.
-  wsShowLoadError("Coming soon on the static demo.");
-  return;
+// Which precomputed JSON file corresponds to each example collection.
+// The static build does not run the encoder in the browser, so only
+// the two shipped examples can be loaded.
+const WS_STATIC_FILES = {
+  "sample-jazz":  "vault",
+  "sample-sleep": "sleep",
+};
 
-  // Below is kept so the My notes render pipeline still parses; the
-  // early return above blocks it from running.
-  let data; /* eslint-disable-line no-unreachable */
+async function loadWhitespace() {
+  clearMap();
+  const choice = currentVaultChoice();
+  if (!(choice in WS_STATIC_FILES)) {
+    // "Use my own folder" is disabled in the static site; if it ever
+    // slips through, give the same message as the picker's note.
+    wsShowLoadError("Runs in the local version only.");
+    return;
+  }
+  wsClearLoadError();
+  let originalLabel = "Load collection";
+  if (loadVaultBtn) {
+    originalLabel = loadVaultBtn.textContent;
+    loadVaultBtn.disabled = true;
+    loadVaultBtn.textContent = "Loading…";
+  }
+  const key = WS_STATIC_FILES[choice];
+  const tag = hideCoveredInput.checked ? "hide" : "all";
+  let data;
+  try {
+    const r = await fetch(`${DATA_BASE}/whitespace/${key}_${tag}.json`);
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    data = await r.json();
+  } catch (err) {
+    if (loadVaultBtn) {
+      loadVaultBtn.disabled = false;
+      loadVaultBtn.textContent = originalLabel;
+    }
+    wsShowLoadError(`Couldn't load that collection: ${err.message}`);
+    return;
+  }
 
   // Record the display name and example flag on the data so a later
   // restoreWhitespace can repopulate the bar without re-reading the
@@ -1996,7 +2025,7 @@ function renderWhitespacePanel(data) {
   }
 }
 
-function makeWsRow(s, folder) {
+function makeWsRow(s, _folder) {
   const row = document.createElement("div");
   row.className = "ws-row"; row.dataset.id = s.article;
 
@@ -2023,33 +2052,9 @@ function makeWsRow(s, folder) {
     row.appendChild(intro);
   }
 
-  // Save-as-note icon button — hidden until the row is hovered or
-  // selected. Floats in the top-right corner of the row.
-  const save = document.createElement("button");
-  save.className = "ws-row-save";
-  save.setAttribute(
-    "aria-label",
-    "Save as note — adds a markdown note with this topic's intro and links back to the notes that suggested it",
-  );
-  save.title =
-    "Adds a markdown note with this topic's intro and links back to the notes that suggested it";
-  save.innerHTML = "+";
-  save.addEventListener("click", async (ev) => {
-    ev.stopPropagation(); save.disabled = true;
-    try {
-      await api("/api/save_note", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ folder, article: s.article, notes: s.notes }),
-      });
-      save.classList.add("saved");
-      save.title = "Saved";
-      save.innerHTML = "✓";
-    } catch (err) {
-      save.title = "Save failed";
-      save.innerHTML = "!";
-    }
-  });
-  row.appendChild(save);
+  // "Save as note" needs to write a file into the user's folder, which
+  // the browser can't do without the local backend. The button is
+  // intentionally omitted on the static site.
 
   row.addEventListener("mouseenter", () => {
     highlightById(s.article, true);
@@ -2068,13 +2073,32 @@ function makeWsRow(s, folder) {
  * ============================================================ */
 
 async function renderLab() {
-  // The full editorial Lab reads results/*.csv at runtime via /api/
-  // results. A later step ships those tables as JSON and re-renders the
-  // same page; for now, show a short placeholder.
-  labEl.innerHTML = `
-    <div class="lab-container">
-      <p class="muted" style="padding:48px 0;">Model Lab — coming soon on the static demo.</p>
-    </div>`;
+  labEl.innerHTML = '<p class="muted" style="color: var(--lab-fg-secondary, #C9C6BB);">Loading…</p>';
+  let data;
+  try {
+    const r = await fetch(`${DATA_BASE}/lab.json`);
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    data = await r.json();
+  } catch (err) {
+    labEl.innerHTML = `<p class="muted">Failed: ${err.message}</p>`;
+    return;
+  }
+
+  const ctx = extractLabNumbers(data);
+
+  labEl.innerHTML = "";
+  const container = document.createElement("div");
+  container.className = "lab-container";
+  labEl.appendChild(container);
+
+  container.appendChild(renderLabHeader(ctx));
+  container.appendChild(renderLabAbout(ctx));
+  container.appendChild(renderLabHowItWorks(ctx));
+  container.appendChild(renderLabPerformance(ctx));
+  container.appendChild(renderLabRelevanceNovelty(ctx));
+  container.appendChild(renderLabTraining(ctx));
+  container.appendChild(renderLabLimitations(ctx));
+  container.appendChild(renderLabTechnicalDetails(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. The copy
