@@ -146,10 +146,18 @@ const hoverCard = document.getElementById("hover-card");
 const curiosityTooltip = document.getElementById("curiosity-tooltip");
 const curiosityInfo = document.querySelector("#curiosity .info");
 const whitespaceControls = document.getElementById("whitespace-controls");
-const vaultSample = document.getElementById("vault-sample");
+const vaultSampleJazz = document.getElementById("vault-sample-jazz");
+const vaultSampleSleep = document.getElementById("vault-sample-sleep");
 const vaultOwn = document.getElementById("vault-own");
 const vaultOwnFields = document.getElementById("vault-own-fields");
 const vaultPath = document.getElementById("vault-path");
+
+// Example collections the My notes card ships with. Keep names/folders
+// in one place so collectionDisplayName and loadWhitespace agree.
+const EXAMPLE_COLLECTIONS = {
+  "sample-jazz":  { folder: "examples/vault", name: "The evolution of jazz" },
+  "sample-sleep": { folder: "examples/sleep", name: "Why we sleep" },
+};
 const hideCoveredInput = document.getElementById("hide-covered");
 const whitespaceLoadedBar = document.getElementById("whitespace-loaded-bar");
 const wsEmptyError = document.getElementById("ws-empty-error");
@@ -1396,8 +1404,14 @@ document.querySelectorAll("#view-toggle button").forEach(btn => {
  * White Space
  * ============================================================ */
 
-vaultSample.addEventListener("change", () => vaultOwnFields.hidden = vaultSample.checked);
-vaultOwn.addEventListener("change", () => vaultOwnFields.hidden = !vaultOwn.checked);
+// Only the "Use my own folder" row reveals the path field; either
+// example collection hides it.
+function syncVaultFields() {
+  vaultOwnFields.hidden = !vaultOwn.checked;
+}
+vaultSampleJazz.addEventListener("change", syncVaultFields);
+vaultSampleSleep.addEventListener("change", syncVaultFields);
+vaultOwn.addEventListener("change", syncVaultFields);
 
 document.getElementById("load-vault").addEventListener("click", loadWhitespace);
 
@@ -1430,12 +1444,23 @@ if (wsBarInfo && wsBarTooltip) {
   wsBarInfo.addEventListener("blur", closeTip);
 }
 
+function currentVaultChoice() {
+  if (vaultSampleJazz.checked) return "sample-jazz";
+  if (vaultSampleSleep.checked) return "sample-sleep";
+  return "own";
+}
+
 function collectionDisplayName() {
-  if (vaultSample.checked) return "The evolution of jazz";
+  const choice = currentVaultChoice();
+  if (choice in EXAMPLE_COLLECTIONS) return EXAMPLE_COLLECTIONS[choice].name;
   const path = (vaultPath.value || "").trim();
   if (!path) return "My notes";
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] || "My notes";
+}
+
+function collectionIsExample() {
+  return currentVaultChoice() in EXAMPLE_COLLECTIONS;
 }
 
 function wsShowLoadError(message) {
@@ -1451,9 +1476,12 @@ function wsClearLoadError() {
 
 async function loadWhitespace() {
   clearMap();
-  const folder = vaultSample.checked ? "examples/vault" : vaultPath.value.trim();
+  const choice = currentVaultChoice();
+  const folder = choice in EXAMPLE_COLLECTIONS
+    ? EXAMPLE_COLLECTIONS[choice].folder
+    : vaultPath.value.trim();
   if (!folder) {
-    wsShowLoadError("Enter a folder path or pick the sample collection.");
+    wsShowLoadError("Enter a folder path or pick an example collection.");
     return;
   }
   // Loading state: disable the button and show the pending label.
@@ -1481,9 +1509,11 @@ async function loadWhitespace() {
     return;
   }
 
-  // Record the display name on the data so a later restoreWhitespace
-  // can repopulate the bar without re-reading the radio buttons.
+  // Record the display name and example flag on the data so a later
+  // restoreWhitespace can repopulate the bar without re-reading the
+  // radio buttons.
   data.collectionName = collectionDisplayName();
+  data.collectionIsExample = collectionIsExample();
 
   // Wait for the wrapper to have a real size before placing nodes.
   await new Promise(afterLayout);
