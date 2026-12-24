@@ -1856,6 +1856,7 @@ async function renderLab() {
   container.appendChild(renderLabRelevanceNovelty(ctx));
   container.appendChild(renderLabTraining(ctx));
   container.appendChild(renderLabLimitations(ctx));
+  container.appendChild(renderLabTechnicalDetails(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. The copy
@@ -1893,6 +1894,146 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 8 — Technical details
+ * ---------------------------------------------------------- */
+
+const TECH_TABLE_ORDER = [
+  "popularity",
+  "reverse_clicks",
+  "co_target",
+  "co_target_weighted",
+  "tfidf",
+  "all-MiniLM-L6-v2",
+  "all-mpnet-base-v2",
+  "BAAI/bge-small-en-v1.5",
+  "bge_small_finetuned",
+];
+const TECH_TABLE_LABELS = {
+  "popularity": "Most popular",
+  "reverse_clicks": "Reverse clicks",
+  "co_target": "Co-target",
+  "co_target_weighted": "Co-target (weighted)",
+  "tfidf": "TF-IDF",
+  "all-MiniLM-L6-v2": "MiniLM",
+  "all-mpnet-base-v2": "MPNet",
+  "BAAI/bge-small-en-v1.5": "BGE-small (original)",
+  "bge_small_finetuned": "BGE-small (fine-tuned)",
+};
+
+function renderLabTechnicalDetails(ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+  const body = document.createElement("div");
+  body.className = "lab-section-body";
+
+  const h2 = document.createElement("h2");
+  h2.textContent = "Technical details";
+  section.appendChild(h2);
+
+  const rows = [
+    {
+      title: "Dataset preparation and train/test split",
+      html: `
+        <p>The source data is the November 2026 English Wikipedia clickstream, one row per (source → target) pair with a count of referred clicks that month. <code>scripts/download_data.py</code> fetches the gzipped TSV (441 MB), and <code>scripts/build_dataset.py</code> keeps only the <code>link</code> type of click, removes navigation and disambiguation pages (<code>List_of</code>, <code>Deaths_in</code>, <code>Main_Page</code>, anything containing <code>(disambiguation)</code>) and restricts to the 100,000 most-clicked-into articles so every evaluation source has at least some fan-out.</p>
+        <p>For every (prev, curr) edge, <code>share</code> records the fraction of clicks leaving <code>prev</code> that went to <code>curr</code>; this is what the loss re-weights by. Sources are split 80 / 10 / 10 into train, validation and test — split by source title rather than by individual click, so no source's outgoing clicks straddle two splits.</p>
+        <p>After filtering and splitting:</p>
+        <ul>
+          <li>Train: 2,232,744 pairs</li>
+          <li>Validation: 279,698 pairs</li>
+          <li>Test: 280,609 pairs</li>
+          <li>Unique articles across splits: 99,992</li>
+          <li>Article intros scraped from Wikipedia: 99,949 (43 articles had no intro cached)</li>
+        </ul>
+        <p>Every pair is annotated with a <code>reverse_in_train</code> flag used by the metrics below.</p>
+      `,
+    },
+    {
+      title: "Model architecture and training parameters",
+      html: `
+        <p>The base encoder is <a href="https://huggingface.co/BAAI/bge-small-en-v1.5" target="_blank" rel="noopener">BAAI/bge-small-en-v1.5</a>, a 384-dimensional sentence-transformer. Fine-tuning uses the InfoNCE in-batch contrastive loss in <code>src/white_space/loss.py</code>: within each batch, each source's own target is the positive example and the other targets are negatives; the model is pushed to score its paired target higher than every other.</p>
+        <ul>
+          <li>Loss: in-batch contrastive (temperature 0.05)</li>
+          <li>Optimizer: AdamW, learning rate 2e-5</li>
+          <li>Sampled training pairs: 500,000 (sampled with weight = <code>share</code>, with replacement)</li>
+          <li>Epochs: 1</li>
+          <li>Batch size: 128</li>
+          <li>Training steps: 3,907 (ceil(500,000 / 128))</li>
+          <li>Maximum sequence length: 128 tokens</li>
+          <li>Hardware: Google Colab T4 GPU; ≈7,084 s wall-clock (~2 hours)</li>
+        </ul>
+        <p>Both the pretrained and fine-tuned encoders embed every article's intro once; the recommender is the k-nearest neighbour under cosine similarity of those embeddings, with the source masked out.</p>
+      `,
+    },
+    {
+      title: "Reversed-pair overlap",
+      html: `
+        <p>Many validation / test pairs (A → B) have their reverse (B → A) already in train. Click-only methods that lean on the reverse edge — co-target in particular — can look very strong on these pairs for the wrong reason, because they're effectively memorising the reverse that the model already saw during training.</p>
+        <p><code>scripts/build_dataset.py</code> records a <code>reverse_in_train</code> flag on every held-out pair. The evaluation in <code>src/white_space/evaluate.py</code> then reports all metrics three ways: <code>all</code> (every pair), <code>reverse_in_train</code> (only pairs whose reverse is in train) and <code>not_reverse_in_train</code> (only pairs whose reverse is not). The stricter test subset the report leads with is the last group — the one where click-only methods can't lean on the reverse edge they saw during training.</p>
+      `,
+    },
+    {
+      title: "Complete evaluation results",
+      html: "", // populated below
+    },
+    {
+      title: "Data sources and GitHub repository",
+      html: `
+        <ul>
+          <li><a href="https://dumps.wikimedia.org/other/clickstream/" target="_blank" rel="noopener">Wikipedia clickstream dumps</a> — the November 2026 English release.</li>
+          <li><a href="https://en.wikipedia.org/w/api.php" target="_blank" rel="noopener">MediaWiki API</a> (extracts module) — for the article introductions.</li>
+          <li><a href="https://huggingface.co/BAAI/bge-small-en-v1.5" target="_blank" rel="noopener">BAAI/bge-small-en-v1.5</a> — base encoder, fine-tuned here.</li>
+          <li><a href="https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" target="_blank" rel="noopener">all-MiniLM-L6-v2</a> and <a href="https://huggingface.co/sentence-transformers/all-mpnet-base-v2" target="_blank" rel="noopener">all-mpnet-base-v2</a> — additional text-similarity baselines.</li>
+          <li><a href="https://github.com/elysia-suhandinata/white-space" target="_blank" rel="noopener">github.com/elysia-suhandinata/white-space</a> — code, results CSVs and figures. The data + model artefacts bundle lives on the <a href="https://github.com/elysia-suhandinata/white-space/releases/tag/data-v1" target="_blank" rel="noopener">data-v1 release</a>.</li>
+        </ul>
+      `,
+    },
+  ];
+
+  // Build the evaluation table row from the test CSVs.
+  const tableRows = TECH_TABLE_ORDER
+    .map(name => {
+      const r = ctx.allRows.find(x => x["baseline"] === name && x["group"] === "not_reverse_in_train");
+      return r ? { ...r, label: TECH_TABLE_LABELS[name] } : null;
+    })
+    .filter(Boolean);
+  const fmt = (v, digits) => (v == null || Number.isNaN(v)) ? "—" : v.toFixed(digits);
+  const tableHtml = `
+    <p>All numbers are from <code>results/test_baselines.csv</code> and <code>results/test_finetuned.csv</code> on the <code>not_reverse_in_train</code> group.</p>
+    <table class="lab-tech-table">
+      <thead>
+        <tr><th>Method</th><th>Recall@10</th><th>NDCG@10</th><th>Novelty</th><th>Coverage</th></tr>
+      </thead>
+      <tbody>
+        ${tableRows.map(r => `
+          <tr${r["baseline"] === "bge_small_finetuned" ? ' class="highlight"' : ""}>
+            <td>${r.label}</td>
+            <td>${fmt(r["recall_at_10"], 4)}</td>
+            <td>${fmt(r["ndcg_at_10"], 4)}</td>
+            <td>${fmt(r["novelty"], 2)}</td>
+            <td>${fmt(r["coverage"], 4)}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+    <p>Reverse clicks scores zero on this subset by construction — it can only recommend articles whose reversed (B → A) pair is already in train, and the subset by definition excludes those pairs.</p>
+  `;
+  rows[3].html = tableHtml;
+
+  for (const row of rows) {
+    const d = document.createElement("details");
+    d.className = "lab-tech-row";
+    d.innerHTML = `
+      <summary><span>${row.title}</span><span class="plus">+</span></summary>
+      <div class="lab-tech-body">${row.html}</div>
+    `;
+    body.appendChild(d);
+  }
+
+  section.appendChild(body);
+  return section;
 }
 
 /* ------------------------------------------------------------
