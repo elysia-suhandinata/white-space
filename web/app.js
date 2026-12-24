@@ -777,7 +777,10 @@ function makeRecRow(rec, parentId) {
 
 function highlightById(id, on) {
   gNodes.selectAll(`g.node[data-id="${CSS.escape(id)}"]`).classed("highlight", on);
-  const row = panelSections.querySelector(`.rec-row[data-id="${CSS.escape(id)}"]`);
+  const esc = CSS.escape(id);
+  const row = panelSections.querySelector(
+    `.rec-row[data-id="${esc}"], .ws-row[data-id="${esc}"]`,
+  );
   if (row) row.classList.toggle("highlight", on);
 }
 
@@ -1487,61 +1490,100 @@ function updateWhitespaceUI() {
 
 function renderWhitespacePanel(data) {
   panelEmpty.hidden = true; panelBody.hidden = false;
-  if (panelMeta) panelMeta.textContent = "Research collection";
+  if (panelMeta) panelMeta.textContent = "";
   if (panelImage) { panelImage.hidden = true; panelImage.removeAttribute("src"); }
-  panelTitle.textContent = "White Space";
-  panelIntro.textContent =
-    `${data.notes.length} notes in ${data.folder}. Topics below are pooled from each note's closest Wikipedia neighbours; topics already mentioned in the notes are filtered out.`;
+  panelTitle.textContent = "Missing from your notes";
+  const visibleTopics = data.suggestions.filter(
+    s => state.filters[s.label] !== false,
+  );
+  const nNotes = data.notes.length;
+  panelIntro.innerHTML = "";
+  const subline = document.createElement("span");
+  subline.textContent =
+    `${visibleTopics.length} ${visibleTopics.length === 1 ? "topic" : "topics"} ` +
+    `related to your ${nNotes} ${nNotes === 1 ? "note" : "notes"}`;
+  panelIntro.appendChild(subline);
   panelConnection.style.display = "none";
   panelExplore.style.display = "none";
   panelWiki.style.display = "none";
 
   panelSections.innerHTML = "";
-  for (const backendLabel of ["both", "behavioral only"]) {
-    if (!state.filters[backendLabel]) continue;
-    const items = data.suggestions.filter(s => s.label === backendLabel);
-    if (!items.length) continue;
-    const vis = VIS[backendLabel];
-    const head = document.createElement("div");
-    head.className = "group-head";
-    const dot = document.createElement("span");
-    dot.className = `dot ${vis}`;
-    head.appendChild(dot);
-    const nameEl = document.createElement("span");
-    nameEl.textContent = VIS_NAME[vis];
-    head.appendChild(nameEl);
-    const cnt = document.createElement("span");
-    cnt.className = "count"; cnt.textContent = items.length;
-    head.appendChild(cnt);
-    panelSections.appendChild(head);
-    for (const s of items) panelSections.appendChild(makeWsRow(s, data.folder));
+  for (const s of visibleTopics) {
+    panelSections.appendChild(makeWsRow(s, data.folder));
+  }
+  if (!visibleTopics.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.style.fontSize = "14px";
+    p.textContent = "No suggestions in the selected filters.";
+    panelSections.appendChild(p);
   }
 }
 
 function makeWsRow(s, folder) {
   const row = document.createElement("div");
-  row.className = "rec-row"; row.dataset.id = s.article;
-  const t = document.createElement("div");
-  t.className = "title"; t.textContent = s.display; row.appendChild(t);
-  const chip = document.createElement("span");
-  chip.className = "chip";
-  chip.textContent = `suggested by ${s.votes} ${s.votes === 1 ? "note" : "notes"}`;
-  row.appendChild(chip);
-  const btn = document.createElement("button");
-  btn.className = "save-btn"; btn.textContent = "Save as note";
-  btn.addEventListener("click", async (ev) => {
-    ev.stopPropagation(); btn.disabled = true;
+  row.className = "ws-row"; row.dataset.id = s.article;
+
+  const title = document.createElement("div");
+  title.className = "ws-row-title";
+  title.textContent = s.display;
+  row.appendChild(title);
+
+  // Names of the suggesting notes as small chips.
+  const chipRow = document.createElement("div");
+  chipRow.className = "ws-row-chips";
+  for (const noteName of s.notes) {
+    const chip = document.createElement("span");
+    chip.className = "ws-row-note-chip";
+    chip.textContent = noteName;
+    chipRow.appendChild(chip);
+  }
+  row.appendChild(chipRow);
+
+  if (s.intro) {
+    const intro = document.createElement("p");
+    intro.className = "ws-row-intro";
+    intro.textContent = firstSentence(s.intro);
+    row.appendChild(intro);
+  }
+
+  // Save-as-note icon button — hidden until the row is hovered or
+  // selected. Floats in the top-right corner of the row.
+  const save = document.createElement("button");
+  save.className = "ws-row-save";
+  save.setAttribute(
+    "aria-label",
+    "Save as note — adds a markdown note with this topic's intro and links back to the notes that suggested it",
+  );
+  save.title =
+    "Adds a markdown note with this topic's intro and links back to the notes that suggested it";
+  save.innerHTML = "+";
+  save.addEventListener("click", async (ev) => {
+    ev.stopPropagation(); save.disabled = true;
     try {
       await api("/api/save_note", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ folder, article: s.article, notes: s.notes }),
       });
-      btn.textContent = "Saved"; btn.classList.add("saved");
-    } catch (err) { btn.textContent = "Failed"; }
+      save.classList.add("saved");
+      save.title = "Saved";
+      save.innerHTML = "✓";
+    } catch (err) {
+      save.title = "Save failed";
+      save.innerHTML = "!";
+    }
   });
-  row.appendChild(btn);
+  row.appendChild(save);
+
   row.addEventListener("mouseenter", () => highlightById(s.article, true));
   row.addEventListener("mouseleave", () => highlightById(s.article, false));
+  row.addEventListener("click", () => {
+    // Clicking the row makes it the current selection (same as clicking
+    // the topic node on the map).
+    row.classList.toggle("selected");
+    panelSections.querySelectorAll(".ws-row.selected")
+      .forEach(r => { if (r !== row) r.classList.remove("selected"); });
+  });
   return row;
 }
 

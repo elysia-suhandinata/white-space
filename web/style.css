@@ -572,6 +572,67 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 }
 .rec-row .save-btn.saved { color: var(--shared); border-color: var(--shared); }
 
+/* My notes inspector rows — topic title, suggesting-note chips, one
+ * sentence of the Wikipedia intro, and a Save-as-note icon button
+ * that appears on hover or when the row is selected. */
+.ws-row {
+  position: relative;
+  padding: 12px 0 14px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.ws-row:last-child { border-bottom: none; }
+.ws-row-title {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-right: 28px;
+  transition: color 160ms var(--ease);
+}
+.ws-row:hover .ws-row-title,
+.ws-row.highlight .ws-row-title,
+.ws-row.selected .ws-row-title { color: var(--accent); }
+.ws-row-chips {
+  display: flex; flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 6px;
+}
+.ws-row-note-chip {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+.ws-row-intro {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0;
+}
+.ws-row-save {
+  position: absolute;
+  top: 10px; right: 0;
+  width: 24px; height: 24px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0;
+  transition: opacity 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.ws-row:hover .ws-row-save,
+.ws-row.selected .ws-row-save,
+.ws-row-save:focus-visible { opacity: 1; }
+.ws-row-save:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.ws-row-save.saved { color: var(--shared); border-color: var(--shared); opacity: 1; }
+
 /* =============================================================
    Bottom-right map controls
    ============================================================= */
