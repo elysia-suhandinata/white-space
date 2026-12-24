@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>white space.</title>
+  <!-- Instrument Serif for display, Inter for everything else. Falls back
+       to Georgia / system-ui offline. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- Landing (shown before any search) -->
+  <section id="landing" class="landing">
+    <div class="landing-brand">
+      <span class="brand-word">white space</span><span class="brand-period">.</span>
+    </div>
+    <h1 class="landing-headline">
+      There is more<br>
+      <em>to discover.</em>
+    </h1>
+    <p class="landing-tagline">Discover connections you wouldn't think to search for.</p>
+    <div class="landing-search">
+      <input id="landing-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="Search Wikipedia…">
+      <ul id="landing-results" hidden></ul>
+    </div>
+    <p class="landing-note">Trained on how readers actually move through Wikipedia.</p>
+    <div class="landing-topics">
+      <span class="topics-label">Begin with</span>
+      <button class="topic-link" data-title="Coffee">Coffee</button>
+      <button class="topic-link" data-title="Miles_Davis">Miles Davis</button>
+      <button class="topic-link" data-title="Nvidia">Nvidia</button>
+      <button class="topic-link" data-title="Matcha">Matcha</button>
+      <button class="topic-link" data-title="Black_hole">Black holes</button>
+    </div>
+  </section>
+
+  <!-- Main app -->
+  <main id="app" hidden>
+
+    <div id="canvas-wrap">
+      <svg id="canvas" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <!-- A soft, restrained halo for Discovery nodes only. -->
+          <filter id="discovery-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.6" result="blur"/>
+            <feMerge>
+              <feMergeNode in="blur"/>
+              <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+          </filter>
+          <!-- Subtle dotted grid applied to the canvas background. -->
+          <pattern id="grid-dots" x="0" y="0" width="28" height="28" patternUnits="userSpaceOnUse">
+            <circle cx="0.75" cy="0.75" r="0.75" fill="rgba(235,233,223,0.05)"/>
+          </pattern>
+        </defs>
+        <rect id="canvas-bg" x="-10000" y="-10000" width="20000" height="20000" fill="url(#grid-dots)" pointer-events="none"/>
+        <g id="viewport">
+          <g id="edges"></g>
+          <g id="nodes"></g>
+        </g>
+      </svg>
+    </div>
+
+    <!-- Slim top nav: brand / view switch / search -->
+    <header id="topnav">
+      <div class="brand">
+        <span class="brand-word">white space</span><span class="brand-period">.</span>
+      </div>
+      <nav id="view-toggle" role="tablist">
+        <button data-view="blindspot" aria-selected="true">Explore</button>
+        <button data-view="whitespace" aria-selected="false">My notes</button>
+        <button data-view="lab" aria-selected="false">Model Lab</button>
+      </nav>
+      <div id="search-wrap">
+        <input id="search-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Search…   /">
+        <ul id="search-results" hidden></ul>
+      </div>
+    </header>
+
+    <!-- Secondary toolbar: filters + curiosity slider. -->
+    <div id="toolbar">
+      <div id="filters" aria-label="Filter recommendations">
+        <button class="filter-chip" data-group="both" aria-pressed="true">
+          <span class="dot shared"></span>Shared
+        </button>
+        <button class="filter-chip" data-group="behavioral only" aria-pressed="true">
+          <span class="dot discovery"></span>Discovery
+        </button>
+        <button class="filter-chip" data-group="semantic only" aria-pressed="true">
+          <span class="dot semantic"></span>Text match
+        </button>
+      </div>
+
+      <div id="curiosity" class="curiosity-inline">
+        <span class="label">Curiosity</span>
+        <span class="info" tabindex="0" aria-label="How the slider blends the two models">?</span>
+        <input id="curiosity-slider" type="range" min="0" max="1" step="0.25" value="0.5">
+        <div class="stops">
+          <span>Familiar</span><span>Balanced</span><span>Unexpected</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Slider-change toast; lives outside #toolbar so it doesn't crowd
+         the curiosity grid or clip the CURIOSITY label. -->
+    <div id="change-count" aria-live="polite"></div>
+
+    <!-- One-line view explainer, below the toolbar. -->
+    <div id="view-explainer"></div>
+
+    <!-- Bottom-right graph navigation. -->
+    <div id="map-controls">
+      <button id="back-btn" title="Go back to the previous selected topic" disabled>Back</button>
+      <button id="fit-btn" title="Fit everything into view">Fit to screen</button>
+      <button id="restart-btn" title="Clear the map and go back to landing">Start over</button>
+      <button id="save-trail-btn" title="Download your path as a markdown reading list">Save trail</button>
+    </div>
+
+    <!-- My notes loaded state: one slim bar at top-left of the map. -->
+    <div id="whitespace-loaded-bar" hidden>
+      <span class="ws-bar-prefix" id="ws-bar-prefix" hidden>Example</span>
+      <span class="ws-bar-dot" id="ws-bar-prefix-dot" hidden>·</span>
+      <span class="ws-bar-name" id="ws-bar-name"></span>
+      <span class="ws-bar-dot">·</span>
+      <span class="ws-bar-count" id="ws-bar-count"></span>
+      <span class="ws-bar-dot">·</span>
+      <button id="ws-change-btn">Change</button>
+      <span class="info" id="ws-bar-info" tabindex="0"
+            aria-label="How the My notes map reads">?</span>
+    </div>
+
+    <!-- My notes empty state: one centred card with the collection
+         picker. Shown only when no collection is loaded. -->
+    <div id="whitespace-controls" hidden>
+      <div class="ws-empty-card">
+        <h2 class="ws-empty-heading">Find what your notes are missing</h2>
+        <p class="ws-empty-body">Choose a folder of markdown notes. White Space finds related Wikipedia topics your notes never mention.</p>
+
+        <div class="vault-group-label">Example collections</div>
+        <div class="vault-row">
+          <input type="radio" id="vault-sample-jazz" name="vault-src" value="sample-jazz" checked>
+          <label for="vault-sample-jazz">
+            <div class="vault-title">
+              The evolution of jazz
+              <span class="vault-chip">Example</span>
+            </div>
+            <div class="vault-sub">6 notes on jazz history</div>
+          </label>
+        </div>
+        <div class="vault-row">
+          <input type="radio" id="vault-sample-sleep" name="vault-src" value="sample-sleep">
+          <label for="vault-sample-sleep">
+            <div class="vault-title">
+              Why we sleep
+              <span class="vault-chip">Example</span>
+            </div>
+            <div class="vault-sub">9 linked notes on sleep science</div>
+          </label>
+        </div>
+
+        <div class="vault-group-label">Your notes</div>
+        <div class="vault-row">
+          <input type="radio" id="vault-own" name="vault-src" value="own">
+          <label for="vault-own">
+            <div class="vault-title">Use my own folder</div>
+            <div class="vault-sub">A folder of markdown notes</div>
+          </label>
+        </div>
+        <div id="vault-own-fields" hidden>
+          <label>Path
+            <input id="vault-path" type="text" spellcheck="false">
+          </label>
+        </div>
+        <label class="checkbox">
+          <input id="hide-covered" type="checkbox" checked>
+          Hide topics my notes already mention
+        </label>
+        <button id="load-vault">Load collection</button>
+        <p id="ws-empty-error" class="ws-empty-error" hidden></p>
+      </div>
+    </div>
+
+    <!-- Right article inspector (flat editorial, 360px). -->
+    <aside id="inspector">
+      <div id="inspector-inner">
+        <div id="inspector-empty" class="muted">Select an article to open it here.</div>
+        <div id="inspector-body" hidden>
+          <div class="section-meta" id="inspector-meta">Article</div>
+          <img id="inspector-image" alt="" hidden>
+          <h2 id="inspector-title"></h2>
+          <p id="inspector-intro"></p>
+          <div class="inspector-actions">
+            <a id="inspector-wiki" target="_blank" rel="noopener">View on Wikipedia</a>
+            <button id="inspector-explore">Explore connections</button>
+          </div>
+          <p id="inspector-ranks"></p>
+          <div id="inspector-sections"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Shared / Discovery / Text match legend lives in the top-left
+         filter chips. Bottom-left legend removed as a duplicate. -->
+
+    <!-- Tooltips -->
+    <div id="curiosity-tooltip" class="tooltip" hidden>
+      Familiar leans on text similarity. Unexpected leans on reader behaviour and adds a small novelty bonus. A minimum-relevance floor keeps nothing outside the click-trained top 100 from appearing.
+    </div>
+    <div id="ws-bar-tooltip" class="tooltip" hidden>
+      Boxes are your notes. Dots are topics they don't mention. Click a dot to see why it was suggested.
+    </div>
+
+    <div id="hover-card" hidden>
+      <div class="hc-title"></div>
+      <div class="hc-body"></div>
+    </div>
+
+    <!-- Model Lab (editorial publication). -->
+    <section id="lab" class="lab" hidden></section>
+  </main>
+
+  <script src="./vendor/d3.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
