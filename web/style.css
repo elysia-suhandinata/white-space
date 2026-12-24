@@ -434,6 +434,22 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 .edge.active { stroke-opacity: 1; stroke-width: 1.1; }
 .edge.hidden { display: none; }
 
+/* My notes map — thicker, more readable edges and the hover/select
+ * highlight subset (connected nodes bright, everything else dim). */
+#app[data-view="whitespace"] .edge {
+  stroke-width: 1.5;
+  stroke-opacity: 0.35;
+}
+#app[data-view="whitespace"] .edge.ws-active {
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+#app[data-view="whitespace"] .edge.ws-dim { stroke-opacity: 0.08; }
+#app[data-view="whitespace"] .node.ws-dim { opacity: 0.25; }
+#app[data-view="whitespace"] .node.ws-dim text { opacity: 0; }
+#app[data-view="whitespace"] .node.ws-hi { opacity: 1; }
+#app[data-view="whitespace"] .node.ws-hi text { opacity: 1; }
+
 /* =============================================================
    Article inspector (flat editorial, no stacked cards)
    ============================================================= */

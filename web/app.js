@@ -494,10 +494,24 @@ function renderGraph() {
   const enter = sel.enter().append("g")
     .attr("data-id", d => d.id)
     .attr("transform", d => `translate(${d.x},${d.y})`)
-    .on("click", (ev, d) => { ev.stopPropagation(); selectNode(d.id); })
-    .on("dblclick", (ev, d) => { ev.stopPropagation(); toggleExpand(d.id); })
-    .on("mouseenter", (ev, d) => onNodeHover(ev, d, true))
-    .on("mouseleave", (ev, d) => onNodeHover(ev, d, false));
+    .on("click", (ev, d) => {
+      ev.stopPropagation();
+      if (state.view === "whitespace") wsSelect(d.id);
+      else selectNode(d.id);
+    })
+    .on("dblclick", (ev, d) => {
+      ev.stopPropagation();
+      if (state.view === "whitespace") return;  // no expansion in My notes
+      toggleExpand(d.id);
+    })
+    .on("mouseenter", (ev, d) => {
+      onNodeHover(ev, d, true);
+      if (state.view === "whitespace") wsHover(d.id, true);
+    })
+    .on("mouseleave", (ev, d) => {
+      onNodeHover(ev, d, false);
+      if (state.view === "whitespace") wsHover(d.id, false);
+    });
   // Note nodes get a rect + inside text; everything else gets a circle +
   // below-circle text. Rendered once at enter time.
   enter.each(function(d) {
@@ -909,6 +923,12 @@ function setView(view) {
     b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false");
   });
   labEl.hidden = view !== "lab";
+  // Leaving whitespace resets the sticky-highlight state; the dim/hi
+  // classes are only emitted when #app[data-view="whitespace"].
+  if (view !== "whitespace") {
+    wsStickyId = null;
+    wsClearHighlight();
+  }
   updateWhitespaceUI();
   if (explainerEl) explainerEl.textContent = VIEW_EXPLAINERS[view] || "";
   // Filter state resets each time the user switches view so a filter set
@@ -1423,39 +1443,75 @@ async function loadWhitespace() {
   const cx = rect.w / 2, cy = rect.h / 2;
 
   // Inner ring holds the note cards; outer ring holds the suggested
-  // topics. Both rings are pinned so every label gets a stable spot and
-  // adjacent labels have room to breathe. The ring radii grow with the
-  // number of items so arc-per-item stays comfortable.
+  // topics. Each topic is placed at the angle of the mean unit vector
+  // to its connected notes, so edges tend to run radially outward
+  // instead of crossing the centre.
   const n_notes = Math.max(1, data.notes.length);
   const n_topics = Math.max(1, data.suggestions.length);
   const innerR = Math.max(200, n_notes * 44);
-  const outerR = Math.max(520, n_topics * 48);
+  const outerR = Math.max(540, n_topics * 50);
 
+  const notePositions = new Map();
   data.notes.forEach((note, i) => {
     const a = -Math.PI / 2 + 2 * Math.PI * i / n_notes;
+    const nx = cx + innerR * Math.cos(a);
+    const ny = cy + innerR * Math.sin(a);
     const id = `note:${note.name}`;
-    addNode({
-      id, display: note.name, isNote: true,
-      x: cx + innerR * Math.cos(a), y: cy + innerR * Math.sin(a),
-    });
+    addNode({ id, display: note.name, isNote: true, x: nx, y: ny });
     const nn = nodeMap.get(id);
-    nn.fx = nn.x; nn.fy = nn.y;
+    nn.fx = nx; nn.fy = ny;
     nn.collideR = labelWidthEstimate(nn) / 2 + 26;
+    notePositions.set(note.name, { x: nx, y: ny });
   });
-  data.suggestions.forEach((s, i) => {
-    const a = -Math.PI / 2 + 2 * Math.PI * i / n_topics;
-    const topicX = cx + outerR * Math.cos(a);
-    const topicY = cy + outerR * Math.sin(a);
+
+  // Ideal angle per suggestion = direction of the mean unit vector from
+  // the map centre to each connected note.
+  const items = data.suggestions.map(s => {
+    let sumX = 0, sumY = 0, count = 0;
+    for (const nt of s.notes) {
+      const np = notePositions.get(nt);
+      if (!np) continue;
+      const dx = np.x - cx, dy = np.y - cy;
+      const mag = Math.sqrt(dx * dx + dy * dy);
+      if (mag > 0) { sumX += dx / mag; sumY += dy / mag; count++; }
+    }
+    const vMag = Math.sqrt(sumX * sumX + sumY * sumY);
+    const idealAngle = (count > 0 && vMag > 0.01)
+      ? Math.atan2(sumY, sumX)
+      : -Math.PI / 2;
+    return { s, idealAngle };
+  });
+
+  // Space the topics around the ring: sort by ideal angle, then enforce
+  // a minimum angular gap so no two end up on top of each other. If the
+  // range overflows 2π, fall back to even distribution.
+  items.sort((a, b) => a.idealAngle - b.idealAngle);
+  const minGap = (2 * Math.PI) / n_topics * 0.75;
+  let prev = items.length ? items[0].idealAngle : 0;
+  const placed = items.map((it, i) => {
+    let angle = i === 0 ? it.idealAngle : Math.max(it.idealAngle, prev + minGap);
+    prev = angle;
+    return { ...it, angle };
+  });
+  const span = placed.length ? placed[placed.length - 1].angle - placed[0].angle : 0;
+  if (span > 2 * Math.PI - minGap) {
+    // Overflow — distribute evenly keeping the sorted order.
+    placed.forEach((p, i) => {
+      p.angle = -Math.PI / 2 + 2 * Math.PI * i / placed.length;
+    });
+  }
+
+  placed.forEach(({ s, angle }) => {
+    const tx = cx + outerR * Math.cos(angle);
+    const ty = cy + outerR * Math.sin(angle);
     addNode({
       id: s.article, display: s.display, label: s.label,
       beh_rank: 1, intro_short: s.intro,
       isTopic: true,
-      x: topicX, y: topicY,
+      x: tx, y: ty,
     });
     const tn = nodeMap.get(s.article);
-    // Pin the topic too so labels sit on predictable ring positions and
-    // don't drift around when the panel fetches images in parallel.
-    tn.fx = tn.x; tn.fy = tn.y;
+    tn.fx = tx; tn.fy = ty;
     tn.collideR = labelWidthEstimate(tn) / 2 + 14;
     for (const nt of s.notes) {
       addEdge(`note:${nt}`, s.article, { label: s.label, beh_sim: 0.6 });
@@ -1469,6 +1525,87 @@ async function loadWhitespace() {
   updateWhitespaceUI();
   setTimeout(() => { freezeNodes(); fitTo(nodes.map(n => n.id), 500); }, 180);
 }
+
+/* ------------------------------------------------------------
+ * Whitespace highlight: hover / select a node to pick out its
+ * connected subset and dim the rest. A click sticks the highlight
+ * until the user clicks the empty canvas or the same node again.
+ * ---------------------------------------------------------- */
+
+let wsStickyId = null;
+
+function wsConnected(id) {
+  const out = new Set([id]);
+  for (const e of edges) {
+    const src = typeof e.source === "string" ? e.source : e.source.id;
+    const dst = typeof e.target === "string" ? e.target : e.target.id;
+    if (src === id) out.add(dst);
+    if (dst === id) out.add(src);
+  }
+  return out;
+}
+
+function wsApplyHighlight(id) {
+  if (!id) { wsClearHighlight(); return; }
+  const connected = wsConnected(id);
+  gNodes.selectAll("g.node").each(function(d) {
+    const sel = d3.select(this);
+    sel.classed("ws-dim", !connected.has(d.id));
+    sel.classed("ws-hi", connected.has(d.id));
+  });
+  gEdges.selectAll("path.edge").each(function(e) {
+    const sel = d3.select(this);
+    const src = typeof e.source === "string" ? e.source : e.source.id;
+    const dst = typeof e.target === "string" ? e.target : e.target.id;
+    const active = src === id || dst === id;
+    sel.classed("ws-active", active);
+    sel.classed("ws-dim", !active);
+  });
+}
+
+function wsClearHighlight() {
+  gNodes.selectAll("g.node").classed("ws-dim", false).classed("ws-hi", false);
+  gEdges.selectAll("path.edge").classed("ws-dim", false).classed("ws-active", false);
+}
+
+function wsHover(id, on) {
+  if (wsStickyId) return;  // sticky takes precedence
+  if (on) wsApplyHighlight(id);
+  else wsClearHighlight();
+}
+
+function wsSelect(id) {
+  if (wsStickyId === id) {
+    wsStickyId = null;
+    wsClearHighlight();
+    panelSections.querySelectorAll(".ws-row.selected")
+      .forEach(r => r.classList.remove("selected"));
+    return;
+  }
+  wsStickyId = id;
+  wsApplyHighlight(id);
+  // Scroll the corresponding row into view (topics only; note ids are
+  // prefixed with "note:" and don't have inspector rows).
+  if (!id.startsWith("note:")) {
+    panelSections.querySelectorAll(".ws-row.selected")
+      .forEach(r => r.classList.remove("selected"));
+    const row = panelSections.querySelector(`.ws-row[data-id="${CSS.escape(id)}"]`);
+    if (row) {
+      row.classList.add("selected");
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+}
+
+// Clicking blank canvas clears the sticky highlight.
+svg.on("click", () => {
+  if (state.view === "whitespace" && wsStickyId) {
+    wsStickyId = null;
+    wsClearHighlight();
+    panelSections.querySelectorAll(".ws-row.selected")
+      .forEach(r => r.classList.remove("selected"));
+  }
+});
 
 function updateWhitespaceUI() {
   // In My notes, show the empty-state card when no collection is
@@ -1575,15 +1712,15 @@ function makeWsRow(s, folder) {
   });
   row.appendChild(save);
 
-  row.addEventListener("mouseenter", () => highlightById(s.article, true));
-  row.addEventListener("mouseleave", () => highlightById(s.article, false));
-  row.addEventListener("click", () => {
-    // Clicking the row makes it the current selection (same as clicking
-    // the topic node on the map).
-    row.classList.toggle("selected");
-    panelSections.querySelectorAll(".ws-row.selected")
-      .forEach(r => { if (r !== row) r.classList.remove("selected"); });
+  row.addEventListener("mouseenter", () => {
+    highlightById(s.article, true);
+    wsHover(s.article, true);
   });
+  row.addEventListener("mouseleave", () => {
+    highlightById(s.article, false);
+    wsHover(s.article, false);
+  });
+  row.addEventListener("click", () => wsSelect(s.article));
   return row;
 }
 
