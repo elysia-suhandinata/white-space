@@ -1129,6 +1129,23 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   margin: 0 0 16px;
 }
 
+/* ----- Section 5 – Relevance and novelty ----- */
+
+.lab-scatter { width: 100%; display: block; }
+.lab-scatter text { font-family: var(--font-body); fill: var(--lab-fg); font-size: 12px; }
+.lab-scatter .axis-tick { fill: var(--lab-fg-secondary); font-size: 11px; }
+.lab-scatter .axis-title { fill: var(--lab-fg-secondary); font-size: 12px; }
+.lab-scatter .gridline { stroke: var(--lab-hairline); stroke-width: 1; }
+.lab-scatter .dot-shared  { fill: var(--lab-shared); stroke: var(--lab-bg); stroke-width: 1; }
+.lab-scatter .dot-text    { fill: var(--lab-semantic-dot); stroke: var(--lab-bg); stroke-width: 1; }
+.lab-scatter .dot-tuned   { fill: var(--lab-discovery); stroke: var(--lab-bg); stroke-width: 1.4; }
+.lab-scatter .slider-line { stroke: var(--lab-discovery); stroke-width: 1.4; fill: none; }
+.lab-scatter .slider-marker { fill: var(--lab-bg); stroke: var(--lab-discovery); stroke-width: 1.4; }
+.lab-scatter .slider-label { fill: var(--lab-discovery); font-size: 12px; font-style: italic; }
+.lab-scatter .method-label { fill: var(--lab-fg); font-size: 12px; }
+.lab-scatter .method-label.amber { fill: var(--lab-discovery); font-weight: 600; }
+.lab-scatter .leader { stroke: var(--lab-hairline); stroke-width: 0.8; }
+
 /* ----- Section 1: Header ----- */
 
 .lab-header { grid-template-columns: minmax(0, 1fr); }

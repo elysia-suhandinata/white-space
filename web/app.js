@@ -1809,6 +1809,7 @@ async function renderLab() {
   container.appendChild(renderLabAbout(ctx));
   container.appendChild(renderLabHowItWorks(ctx));
   container.appendChild(renderLabPerformance(ctx));
+  container.appendChild(renderLabRelevanceNovelty(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1860,6 +1861,227 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 5 — Relevance and novelty
+ * ---------------------------------------------------------- */
+
+function renderLabRelevanceNovelty(ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+  const body = document.createElement("div");
+  body.className = "lab-section-body";
+
+  const h2 = document.createElement("h2");
+  h2.textContent = "Relevance and novelty";
+  section.appendChild(h2);
+
+  const lead = document.createElement("p");
+  lead.className = "lead";
+  lead.textContent = "The curiosity slider adjusts recommendations from semantically similar topics towards less common connections favored by the fine-tuned model.";
+  body.appendChild(lead);
+
+  const card = document.createElement("div");
+  card.className = "lab-card";
+  card.appendChild(renderLabScatter(ctx));
+  body.appendChild(card);
+
+  const p = document.createElement("p");
+  p.textContent = "The Balanced setting achieved the highest NDCG@10. Moving towards Unexpected increased novelty but reduced agreement with observed reader behavior.";
+  body.appendChild(p);
+
+  const p2 = document.createElement("p");
+  p2.className = "secondary";
+  p2.textContent = "Here, novelty measures how uncommon the recommended articles are, rather than how surprising users find them.";
+  body.appendChild(p2);
+
+  section.appendChild(body);
+  return section;
+}
+
+function renderLabScatter(ctx) {
+  // Methods — one dot each, coloured by group.
+  const methodGroups = {
+    "co_target": "shared",
+    "co_target_weighted": "shared",
+    "tfidf": "text",
+    "BAAI/bge-small-en-v1.5": "text",
+    "all-MiniLM-L6-v2": "text",
+    "all-mpnet-base-v2": "text",
+    "bge_small_finetuned": "tuned",
+  };
+  const methodLabels = {
+    "co_target": "Co-target",
+    "co_target_weighted": "Weighted co-target",
+    "tfidf": "TF-IDF",
+    "BAAI/bge-small-en-v1.5": "BGE-small",
+    "all-MiniLM-L6-v2": "MiniLM",
+    "all-mpnet-base-v2": "MPNet",
+    "bge_small_finetuned": "Fine-tuned BGE-small",
+  };
+
+  const methodPoints = Object.keys(methodGroups).map(name => {
+    const r = ctx.allRows.find(x => x["baseline"] === name && x["group"] === "not_reverse_in_train");
+    if (!r) return null;
+    return {
+      name,
+      label: methodLabels[name],
+      group: methodGroups[name],
+      novelty: r["novelty"],
+      ndcg: r["ndcg_at_10"],
+    };
+  }).filter(Boolean);
+
+  // Slider points from results/test_slider.csv (five positions).
+  const sliderCsv = ctx.data.csvs.find(t => t.name === "test_slider.csv");
+  const sliderRows = (sliderCsv?.rows || [])
+    .filter(r => r["group"] === "not_reverse_in_train")
+    .sort((a, b) => a["curiosity"] - b["curiosity"]);
+  const sliderPoints = sliderRows.map(r => ({
+    curiosity: r["curiosity"],
+    position: r["position"],
+    novelty: r["novelty"],
+    ndcg: r["ndcg_at_10"],
+  }));
+
+  // Chart geometry.
+  const widthRef = labEl.clientWidth || window.innerWidth;
+  const outerW = Math.min(820, Math.max(540, widthRef - 220));
+  const H = 420;
+  const margin = { top: 24, right: 32, bottom: 50, left: 54 };
+
+  const xScale = d3.scaleLinear().domain([16.0, 18.0]).range([margin.left, outerW - margin.right]);
+  const yScale = d3.scaleLinear().domain([0, 0.25]).range([H - margin.bottom, margin.top]);
+
+  const svg = d3.create("svg")
+    .attr("class", "lab-scatter")
+    .attr("viewBox", `0 0 ${outerW} ${H}`)
+    .attr("preserveAspectRatio", "xMidYMid meet");
+
+  // Faint horizontal gridlines at 0, 0.05, 0.10, 0.15, 0.20, 0.25.
+  const yTicks = [0, 0.05, 0.10, 0.15, 0.20, 0.25];
+  for (const t of yTicks) {
+    svg.append("line")
+      .attr("class", "gridline")
+      .attr("x1", margin.left).attr("x2", outerW - margin.right)
+      .attr("y1", yScale(t)).attr("y2", yScale(t));
+    svg.append("text")
+      .attr("class", "axis-tick")
+      .attr("x", margin.left - 10)
+      .attr("y", yScale(t) + 4)
+      .attr("text-anchor", "end")
+      .text(t.toFixed(2));
+  }
+
+  // X-axis ticks at 16.0, 16.5, 17.0, 17.5, 18.0.
+  const xTicks = [16.0, 16.5, 17.0, 17.5, 18.0];
+  for (const t of xTicks) {
+    svg.append("text")
+      .attr("class", "axis-tick")
+      .attr("x", xScale(t))
+      .attr("y", H - margin.bottom + 18)
+      .attr("text-anchor", "middle")
+      .text(t.toFixed(1));
+  }
+  svg.append("text")
+    .attr("class", "axis-title")
+    .attr("x", (margin.left + outerW - margin.right) / 2)
+    .attr("y", H - 8)
+    .attr("text-anchor", "middle")
+    .text("Novelty (higher = less popular articles)");
+  svg.append("text")
+    .attr("class", "axis-title")
+    .attr("x", -(H / 2))
+    .attr("y", 18)
+    .attr("transform", "rotate(-90)")
+    .attr("text-anchor", "middle")
+    .text("NDCG@10");
+
+  // Slider line + hollow markers.
+  if (sliderPoints.length) {
+    const pathD = sliderPoints
+      .map((p, i) => `${i === 0 ? "M" : "L"}${xScale(p.novelty)},${yScale(p.ndcg)}`)
+      .join(" ");
+    svg.append("path").attr("class", "slider-line").attr("d", pathD);
+    for (const p of sliderPoints) {
+      svg.append("circle")
+        .attr("class", "slider-marker")
+        .attr("cx", xScale(p.novelty))
+        .attr("cy", yScale(p.ndcg))
+        .attr("r", 5);
+    }
+  }
+
+  // Method dots.
+  for (const p of methodPoints) {
+    const cls = p.group === "tuned" ? "dot-tuned"
+      : p.group === "shared" ? "dot-shared"
+      : "dot-text";
+    svg.append("circle")
+      .attr("class", cls)
+      .attr("cx", xScale(p.novelty))
+      .attr("cy", yScale(p.ndcg))
+      .attr("r", p.group === "tuned" ? 8 : 5.5);
+  }
+
+  // Non-overlapping labels. Hand-tuned per the TF-IDF / MPNet /
+  // MiniLM / BGE-small cluster near x≈17.2–17.4, so no label sits over
+  // a slider marker or crosses the slider line.
+  const labelPlacements = {
+    "co_target":              { dx: 0,    dy: -14, ha: "middle", va: "bottom" },
+    "co_target_weighted":     { dx: 0,    dy: -14, ha: "middle", va: "bottom" },
+    "tfidf":                  { dx: -0.15, dy: 0.015, ha: "end",   va: "middle" },
+    "BAAI/bge-small-en-v1.5": { dx: -0.30, dy: 0.000, ha: "end",   va: "middle" },
+    "all-MiniLM-L6-v2":       { dx: -0.22, dy: -0.020, ha: "end",   va: "middle" },
+    "all-mpnet-base-v2":      { dx: 0.10,  dy: -0.020, ha: "start", va: "middle" },
+    "bge_small_finetuned":    { dx: 0.08,  dy: 0.010,  ha: "start", va: "middle" },
+  };
+  for (const p of methodPoints) {
+    const off = labelPlacements[p.name];
+    if (!off) continue;
+    const lx = xScale(p.novelty + off.dx);
+    let ly;
+    if (off.va === "bottom") ly = yScale(p.ndcg) + off.dy;
+    else                     ly = yScale(p.ndcg + (off.dy || 0));
+    const showLeader = Math.abs(off.dx) > 0.05 || Math.abs(off.dy) > 0.02;
+    if (showLeader) {
+      svg.append("line")
+        .attr("class", "leader")
+        .attr("x1", xScale(p.novelty)).attr("y1", yScale(p.ndcg))
+        .attr("x2", lx).attr("y2", ly);
+    }
+    svg.append("text")
+      .attr("class", "method-label" + (p.group === "tuned" ? " amber" : ""))
+      .attr("x", lx).attr("y", ly + 4)
+      .attr("text-anchor", off.ha)
+      .text(p.label);
+  }
+
+  // Slider stop labels: Familiar / Balanced / Unexpected only.
+  const sliderLabelOffsets = {
+    "Familiar":   { dx: -0.14, dy: -0.020 },
+    "Balanced":   { dx:  0.14, dy:  0.010 },
+    "Unexpected": { dx:  0.00, dy: -0.020 },
+  };
+  for (const pos of Object.keys(sliderLabelOffsets)) {
+    const p = sliderPoints.find(s => s.position === pos);
+    if (!p) continue;
+    const off = sliderLabelOffsets[pos];
+    const lx = xScale(p.novelty + off.dx);
+    const ly = yScale(p.ndcg + off.dy);
+    svg.append("line")
+      .attr("class", "leader")
+      .attr("x1", xScale(p.novelty)).attr("y1", yScale(p.ndcg))
+      .attr("x2", lx).attr("y2", ly);
+    svg.append("text")
+      .attr("class", "slider-label")
+      .attr("x", lx).attr("y", ly + 4)
+      .attr("text-anchor", off.dx > 0 ? "start" : off.dx < 0 ? "end" : "middle")
+      .text(pos);
+  }
+
+  return svg.node();
 }
 
 /* ------------------------------------------------------------
