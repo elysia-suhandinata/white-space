@@ -1787,280 +1787,106 @@ function makeWsRow(s, folder) {
  * ============================================================ */
 
 async function renderLab() {
-  labEl.innerHTML = '<p class="muted">Loading…</p>';
+  labEl.innerHTML = '<p class="muted" style="color: var(--lab-fg-secondary, #C9C6BB);">Loading…</p>';
   let data;
   try { data = await api("/api/results"); }
   catch (err) { labEl.innerHTML = `<p class="muted">Failed: ${err.message}</p>`; return; }
 
-  // Model Lab reads only the test-split CSVs so every number on the
-  // page matches the stricter held-out subset the report leads with.
-  // /api/hitrates (used elsewhere by the legend) still reports
-  // validation; it is not read here.
-  const testDisagreement = data.csvs.find(t => t.name === "test_disagreement.csv");
-  const rates = {};
-  if (testDisagreement) {
-    for (const row of testDisagreement.rows) {
-      if (row["group"] === "not_reverse_in_train") {
-        rates[row["label"]] = row["fraction_real"];
-      }
-    }
+  let ctx;
+  try { ctx = extractLabNumbers(data); }
+  catch (err) {
+    labEl.innerHTML = `<p class="muted" style="color:#d87a6c;">Model Lab halted: ${err.message}</p>`;
+    console.error(err);
+    return;
   }
-  const disc = rates["behavioral_only"];
-  const lk = rates["semantic_only"];
-  const sh = rates["both"];
-  const ratio = disc && lk ? (disc / lk) : null;
 
   labEl.innerHTML = "";
-  const wrap = document.createElement("div");
-  wrap.className = "lab-inner";
-  labEl.appendChild(wrap);
+  const container = document.createElement("div");
+  container.className = "lab-container";
+  labEl.appendChild(container);
 
-  // Masthead
-  const h1 = document.createElement("h1");
-  h1.textContent = "Model Lab";
-  wrap.appendChild(h1);
-  const lede = document.createElement("p");
-  lede.className = "lede";
-  lede.textContent = "Experimental results from training a BGE encoder on Wikipedia click pairs, measured against the same encoder before fine-tuning on the held-out test split.";
-  wrap.appendChild(lede);
-
-  const pct = v => v != null ? `${(v * 100).toFixed(1)}%` : "—";
-
-  // Numbered sections — editorial research-publication layout.
-  const sections = [];
-
-  // 01. Headline numbers
-  sections.push({
-    num: "01",
-    title: "Where the two models agree, and where they don't",
-    body: (() => {
-      const frag = document.createDocumentFragment();
-      const headline = document.createElement("div");
-      headline.className = "headline";
-      const stat = (big, cls, lbl, desc) => {
-        const d = document.createElement("div"); d.className = "stat";
-        d.innerHTML = `<div class="lbl">${lbl}</div><div class="big ${cls}">${big}</div><div class="desc">${desc}</div>`;
-        headline.appendChild(d);
-      };
-      stat(pct(sh), "shared", "Shared",
-           "Share that were real reader clicks in the test split, when both models agreed on the pick.");
-      stat(pct(disc), "discovery", "Discovery",
-           `Share that were real reader clicks in the test split when only the click-trained model picked it${ratio ? `, about ${ratio.toFixed(1)}× Text match.` : "."}`);
-      stat(pct(lk), "semantic", "Text match",
-           "Share that were real reader clicks in the test split when only the text-similarity model picked it.");
-      frag.appendChild(headline);
-      const p = document.createElement("p");
-      p.textContent = "All percentages are shares that were real reader clicks in the test split. They are lower bounds — the test split lists only a handful of clicks per source, so good recommendations that readers didn't happen to click still count as misses.";
-      frag.appendChild(p);
-      return frag;
-    })(),
-  });
-
-  // 02. Bar chart — test split only.
-  sections.push({
-    num: "02",
-    title: "Recall and NDCG on the stricter test subset",
-    body: (() => {
-      const frag = document.createDocumentFragment();
-      const fig = document.createElement("div");
-      fig.className = "lab-figure";
-      const baselineCsv = data.csvs.find(t => t.name === "test_baselines.csv");
-      const finetunedCsv = data.csvs.find(t => t.name === "test_finetuned.csv");
-      const allRows = [...(baselineCsv?.rows || []), ...(finetunedCsv?.rows || [])];
-      const hard = allRows.filter(r => r["group"] === "not_reverse_in_train" && r["ndcg_at_10"] != null);
-      const chartRows = hard
-        .filter(r => r["baseline"] !== "reverse_clicks")
-        .sort((a, b) => a["ndcg_at_10"] - b["ndcg_at_10"]);
-      fig.appendChild(buildBarChart(chartRows));
-      const cap = document.createElement("div");
-      cap.className = "fig-cap";
-      cap.textContent = "The click-trained BGE encoder sits above every baseline on the stricter test subset. Co-target comes closest among the click-only methods; the text-similarity models cluster below.";
-      fig.appendChild(cap);
-      frag.appendChild(fig);
-      return frag;
-    })(),
-  });
-
-  // 03. Relevance vs novelty — the test-subset figure.
-  const relnov = data.figures.find(x => x.name === "relevance_novelty_test.png");
-  if (relnov) {
-    sections.push({
-      num: "03",
-      title: "Relevance against novelty on the stricter test subset",
-      body: (() => {
-        const frag = document.createDocumentFragment();
-        const fig = document.createElement("div");
-        fig.className = "lab-figure";
-        const img = document.createElement("img");
-        img.src = relnov.url + "?v=" + Date.now();
-        img.alt = "Relevance vs novelty on the stricter test subset";
-        fig.appendChild(img);
-        const cap = document.createElement("div");
-        cap.className = "fig-cap";
-        cap.textContent = "The amber line is the curiosity slider sweeping Familiar → Unexpected. Balanced sits at the top of the curve; moving toward Unexpected trades relevance for novelty.";
-        fig.appendChild(cap);
-        frag.appendChild(fig);
-        return frag;
-      })(),
-    });
-  }
-
-  // 04. Training loss
-  const loss = data.figures.find(x => x.name === "train_loss.png");
-  if (loss) {
-    sections.push({
-      num: "04",
-      title: "Fine-tuning loss across 3,907 steps",
-      body: (() => {
-        const frag = document.createDocumentFragment();
-        const fig = document.createElement("div");
-        fig.className = "lab-figure";
-        const img = document.createElement("img");
-        img.src = loss.url + "?v=" + Date.now();
-        img.alt = "Training loss curve";
-        fig.appendChild(img);
-        const cap = document.createElement("div");
-        cap.className = "fig-cap";
-        cap.textContent = "Smoothed contrastive loss on the click-pair batches. It falls from ~2.0 to ~0.95 and holds a gentle downward slope at the end.";
-        fig.appendChild(cap);
-        frag.appendChild(fig);
-        return frag;
-      })(),
-    });
-  }
-
-  // Render sections with numbers on the left.
-  for (const s of sections) {
-    const wrapS = document.createElement("section");
-    wrapS.className = "lab-section";
-    const head = document.createElement("div");
-    head.className = "lab-section-head";
-    const num = document.createElement("div");
-    num.className = "lab-section-num";
-    num.textContent = s.num;
-    const title = document.createElement("h2");
-    title.className = "lab-section-title";
-    title.textContent = s.title;
-    head.appendChild(num); head.appendChild(title);
-    wrapS.appendChild(head);
-    const body = document.createElement("div");
-    body.className = "lab-section-body";
-    body.appendChild(s.body);
-    wrapS.appendChild(body);
-    wrap.appendChild(wrapS);
-  }
-
-  // Detailed results — collapsed raw tables.
-  const details = document.createElement("details"); details.className = "lab-details";
-  const summary = document.createElement("summary");
-  summary.textContent = "Detailed results";
-  details.appendChild(summary);
-  const TABLE_CAPTIONS = {
-    "test_baselines.csv": "Eight baselines on the test split.",
-    "test_finetuned.csv": "The click-trained BGE encoder on the test split.",
-    "test_disagreement.csv": "Per-label stats on the test split: how often the two models' top-10 agreed and the share that were real reader clicks.",
-    "test_slider.csv": "Scores at five curiosity positions on the test split, Familiar to Unexpected.",
-  };
-  const testCsvs = data.csvs.filter(t => t.name.startsWith("test_"));
-  for (const t of testCsvs) {
-    const tbl = document.createElement("div"); tbl.className = "lab-table";
-    const h3 = document.createElement("h3"); h3.textContent = `${t.name} — ${TABLE_CAPTIONS[t.name] || ""}`.trim();
-    tbl.appendChild(h3);
-    const table = document.createElement("table");
-    const thead = document.createElement("thead");
-    const trh = document.createElement("tr");
-    for (const c of t.columns) { const th = document.createElement("th"); th.textContent = c; trh.appendChild(th); }
-    thead.appendChild(trh); table.appendChild(thead);
-    const tbody = document.createElement("tbody");
-    for (const row of t.rows) {
-      const tr = document.createElement("tr");
-      for (const c of t.columns) {
-        const td = document.createElement("td");
-        const v = row[c];
-        if (typeof v === "number" && !Number.isInteger(v)) td.textContent = v.toFixed(4);
-        else td.textContent = v ?? "";
-        tr.appendChild(td);
-      }
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody); tbl.appendChild(table);
-    details.appendChild(tbl);
-  }
-  wrap.appendChild(details);
+  container.appendChild(renderLabHeader(ctx));
 }
 
-function buildBarChart(rows) {
-  const W = Math.min(960, Math.max(560, (labEl.clientWidth || window.innerWidth) - 120));
-  const marginLeft = 160, marginRight = 20, marginTop = 40, marginBottom = 30;
-  const barGroupH = 36;
-  const H = marginTop + marginBottom + rows.length * barGroupH;
+/* Pull every measured value the lab needs from the test CSVs. Every
+ * number on the page must match these; a mismatch between the copy
+ * (hard-coded below) and the file aborts the render. */
+function extractLabNumbers(data) {
+  const findCsv = n => data.csvs.find(t => t.name === n);
+  const notRev = r => r["group"] === "not_reverse_in_train";
 
-  const svg = d3.create("svg").attr("class", "bar-chart")
-    .attr("viewBox", `0 0 ${W} ${H}`);
+  const bRows = findCsv("test_baselines.csv")?.rows || [];
+  const fRows = findCsv("test_finetuned.csv")?.rows || [];
+  const allRows = [...bRows, ...fRows];
+  const row = name => allRows.find(r => r["baseline"] === name && notRev(r));
 
-  const xMax = Math.max(0.01, d3.max(rows, r => Math.max(r["recall_at_10"] || 0, r["ndcg_at_10"] || 0)));
-  const x = d3.scaleLinear().domain([0, xMax * 1.05]).range([marginLeft, W - marginRight]);
-  const y = d3.scaleBand().domain(rows.map(r => r["baseline"])).range([marginTop, H - marginBottom]).padding(0.25);
+  const bge = row("BAAI/bge-small-en-v1.5");
+  const fin = row("bge_small_finetuned");
+  if (!bge || !fin) {
+    throw new Error("missing BGE-small or fine-tuned row in test_*.csv");
+  }
 
-  // X-axis grid-ish
-  const axis = svg.append("g").attr("class", "axis")
-    .attr("transform", `translate(0,${H - marginBottom})`)
-    .call(d3.axisBottom(x).ticks(5).tickSizeOuter(0));
-  axis.selectAll("text").attr("fill", "var(--muted)");
+  const recallImp = ((fin.recall_at_10 - bge.recall_at_10) / bge.recall_at_10) * 100;
+  const ndcgImp = ((fin.ndcg_at_10 - bge.ndcg_at_10) / bge.ndcg_at_10) * 100;
 
-  // Bars
-  const barH = y.bandwidth() / 2 - 2;
-  rows.forEach(r => {
-    const isHL = r["baseline"] === HIGHLIGHT_METHOD;
-    const yTop = y(r["baseline"]);
-    // Recall
-    svg.append("rect")
-      .attr("class", "bar recall" + (isHL ? " highlight" : ""))
-      .attr("x", marginLeft)
-      .attr("y", yTop)
-      .attr("width", Math.max(1, x(r["recall_at_10"] || 0) - marginLeft))
-      .attr("height", barH);
-    svg.append("text")
-      .attr("x", x(r["recall_at_10"] || 0) + 4)
-      .attr("y", yTop + barH - 3)
-      .attr("fill", "var(--muted)")
-      .attr("font-size", "11")
-      .text((r["recall_at_10"] || 0).toFixed(3));
-    // NDCG
-    svg.append("rect")
-      .attr("class", "bar ndcg" + (isHL ? " highlight" : ""))
-      .attr("x", marginLeft)
-      .attr("y", yTop + barH + 4)
-      .attr("width", Math.max(1, x(r["ndcg_at_10"] || 0) - marginLeft))
-      .attr("height", barH);
-    svg.append("text")
-      .attr("x", x(r["ndcg_at_10"] || 0) + 4)
-      .attr("y", yTop + 2 * barH + 2)
-      .attr("fill", "var(--muted)")
-      .attr("font-size", "11")
-      .text((r["ndcg_at_10"] || 0).toFixed(3));
-    // Method label
-    svg.append("text")
-      .attr("class", "method-label" + (isHL ? " highlight" : ""))
-      .attr("x", marginLeft - 10)
-      .attr("y", yTop + y.bandwidth() / 2)
-      .attr("text-anchor", "end")
-      .attr("dy", "0.35em")
-      .text(METHOD_DISPLAY[r["baseline"]] || r["baseline"]);
-  });
+  const dRows = findCsv("test_disagreement.csv")?.rows || [];
+  const dRow = lab => dRows.find(r => r.label === lab && notRev(r));
+  const shared = dRow("both")?.fraction_real;
+  const discovery = dRow("behavioral_only")?.fraction_real;
+  const textMatch = dRow("semantic_only")?.fraction_real;
 
-  // Legend
-  const lgX = marginLeft, lgY = 20;
-  svg.append("rect").attr("class", "legend-sw recall")
-    .attr("x", lgX).attr("y", lgY - 10).attr("width", 14).attr("height", 10);
-  svg.append("text").attr("x", lgX + 20).attr("y", lgY)
-    .attr("fill", "var(--fg)").attr("font-size", "12").text("Recall@10");
-  svg.append("rect").attr("class", "legend-sw ndcg")
-    .attr("x", lgX + 110).attr("y", lgY - 10).attr("width", 14).attr("height", 10);
-  svg.append("text").attr("x", lgX + 130).attr("y", lgY)
-    .attr("fill", "var(--fg)").attr("font-size", "12").text("NDCG@10");
+  // Copy -> measured sanity checks. If one disagrees, stop rendering.
+  const copyNumbers = [
+    ["NDCG improvement", 25, Math.round(ndcgImp), 0.5],
+    ["Recall improvement", 32, Math.round(recallImp), 0.5],
+    ["Shared hit rate",     35.3, Math.round(shared * 1000) / 10, 0.05],
+    ["Discovery hit rate",  14.5, Math.round(discovery * 1000) / 10, 0.05],
+    ["Text match hit rate", 7.0, Math.round(textMatch * 1000) / 10, 0.05],
+  ];
+  for (const [name, copy, measured, tol] of copyNumbers) {
+    if (Math.abs(copy - measured) > tol) {
+      throw new Error(
+        `${name}: copy says ${copy}, measured ${measured}. Update the copy or the results CSV.`,
+      );
+    }
+  }
 
-  return svg.node();
+  return {
+    data, allRows,
+    bge, fin,
+    recallImp, ndcgImp,
+    shared, discovery, textMatch,
+  };
+}
+
+/* ------------------------------------------------------------
+ * Section 1 — Header
+ * ---------------------------------------------------------- */
+
+function renderLabHeader(_ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section full lab-header";
+  section.innerHTML = `
+    <div class="lab-section-body">
+      <h1>Model Lab</h1>
+      <p class="lab-header-sub">An overview of the models, methodology, and experimental results behind White Space.</p>
+      <div class="lab-stat-strip">
+        <div>
+          <div class="lab-stat-num amber">+25%</div>
+          <div class="lab-stat-caption">Improvement in NDCG@10</div>
+        </div>
+        <div>
+          <div class="lab-stat-num amber">+32%</div>
+          <div class="lab-stat-caption">Improvement in Recall@10</div>
+        </div>
+        <div>
+          <div class="lab-stat-num">2.8M</div>
+          <div class="lab-stat-caption">Article-to-article connections</div>
+        </div>
+      </div>
+    </div>
+  `;
+  return section;
 }
 
 /* ============================================================
