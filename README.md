@@ -95,7 +95,7 @@ Results and figures are written to `results/`. Training on Apple's MPS backend f
 ```text
 app/                Streamlit fallback interface
 docs/               Design specification and screenshots
-examples/vault/     Sample Markdown notes
+examples/           Sample Markdown note collections (jazz, sleep)
 results/            Experimental results and figures
 scripts/            Data preparation, training and evaluation
 src/white_space/    Model, recommendation logic, evaluation and API
