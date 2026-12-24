@@ -78,6 +78,17 @@ const state = {
   trail: [],
   hitRates: {},
   blindspotCache: new Map(),  // title -> Map(curiosity -> response)
+  whitespaceData: null,       // last loaded My notes payload
+};
+
+// Explore and My notes each keep their own snapshot of the shared graph
+// state so switching tabs no longer leaks one view's nodes into the
+// other. A snapshot holds the node objects themselves (not copies), so
+// their saved x / y / vx / vy / fx / fy are preserved when the sim
+// reinitialises them.
+const viewSnapshots = {
+  blindspot: null,
+  whitespace: null,
 };
 
 const nodeMap = new Map();
@@ -854,6 +865,7 @@ function resetFilters() {
 }
 
 function clearMap() {
+  sim.stop();
   nodes.length = 0; edges.length = 0;
   nodeMap.clear(); edgeIndex.clear();
   gNodes.selectAll("g.node").remove();
@@ -863,7 +875,101 @@ function clearMap() {
   state.selectedId = null; state.trail = []; renderTrail();
 }
 
+// Same as clearMap but without touching the zoom transform or the side
+// panel — used when restoring a snapshot, so the saved camera and panel
+// take over without a one-frame identity flash.
+function clearGraphsOnly() {
+  sim.stop();
+  nodes.length = 0; edges.length = 0;
+  nodeMap.clear(); edgeIndex.clear();
+  gNodes.selectAll("g.node").remove();
+  gEdges.selectAll("path.edge").remove();
+}
+
+function captureCurrentView() {
+  const view = state.view;
+  if (view !== "blindspot" && view !== "whitespace") return;
+  const t = d3.zoomTransform(svg.node());
+  const base = {
+    nodes: nodes.slice(),
+    edges: edges.slice(),
+    transform: { k: t.k, x: t.x, y: t.y },
+  };
+  if (view === "blindspot") {
+    // Deep copy of the nested blindspot cache so later edits in the
+    // other view don't leak through the snapshot.
+    const cacheCopy = new Map();
+    for (const [title, inner] of state.blindspotCache) {
+      cacheCopy.set(title, new Map(inner));
+    }
+    viewSnapshots.blindspot = {
+      ...base,
+      selectedId: state.selectedId,
+      trail: state.trail.slice(),
+      curiosity: state.curiosity,
+      blindspotCache: cacheCopy,
+    };
+  } else {
+    viewSnapshots.whitespace = {
+      ...base,
+      whitespaceData: state.whitespaceData,
+    };
+  }
+}
+
+function restorePositionsFromSnap(snap) {
+  clearGraphsOnly();
+  for (const n of snap.nodes) { nodes.push(n); nodeMap.set(n.id, n); }
+  for (const e of snap.edges) {
+    edges.push(e);
+    const src = typeof e.source === "string" ? e.source : e.source.id;
+    const dst = typeof e.target === "string" ? e.target : e.target.id;
+    edgeIndex.set(edgeKey(src, dst), e);
+  }
+  // Settle the sim without moving anything: nodes keep their saved
+  // x/y/fx/fy, so alpha(0) plus a manual tick is enough to redraw.
+  sim.nodes(nodes);
+  sim.force("link").links(edges);
+  sim.alpha(0).restart();
+  renderGraph();
+  tick();
+  svg.interrupt();
+  const t = d3.zoomIdentity
+    .translate(snap.transform.x, snap.transform.y)
+    .scale(snap.transform.k);
+  svg.call(zoom.transform, t);
+}
+
+function restoreBlindspot(snap) {
+  restorePositionsFromSnap(snap);
+  state.selectedId = snap.selectedId;
+  state.trail = snap.trail.slice();
+  state.blindspotCache = snap.blindspotCache;
+  state.curiosity = snap.curiosity;
+  if (curiositySlider) curiositySlider.value = String(snap.curiosity);
+  renderTrail();
+  if (state.selectedId && nodeMap.get(state.selectedId)) {
+    renderPanel();
+    renderPanelRecommendations();
+  } else {
+    panelEmpty.hidden = false; panelBody.hidden = true;
+  }
+}
+
+function restoreWhitespace(snap) {
+  restorePositionsFromSnap(snap);
+  state.whitespaceData = snap.whitespaceData;
+  if (snap.whitespaceData) {
+    renderWhitespacePanel(snap.whitespaceData);
+  } else {
+    panelEmpty.hidden = false; panelBody.hidden = true;
+  }
+}
+
 async function startSession(title) {
+  // A fresh session discards any prior Explore snapshot — the user is
+  // explicitly starting over in Explore.
+  viewSnapshots.blindspot = null;
   clearMap();
   setView("blindspot");
   landingEl.classList.add("out");
@@ -893,6 +999,9 @@ async function startSession(title) {
 
 async function goToView(view) {
   if (view === state.view) return;
+  // Save whichever view we're leaving so clicking its tab later brings
+  // the exact map, selection, panel and zoom back.
+  captureCurrentView();
   if (view === "lab") {
     setView("lab");
     await renderLab();
@@ -900,13 +1009,21 @@ async function goToView(view) {
   }
   if (view === "whitespace") {
     setView("whitespace");
-    clearMap();
-    await loadWhitespace();
+    if (viewSnapshots.whitespace) {
+      restoreWhitespace(viewSnapshots.whitespace);
+    } else {
+      clearMap();
+      await loadWhitespace();
+    }
     return;
   }
   if (view === "blindspot") {
     setView("blindspot");
-    if (!nodes.length) startSession("Miles_Davis");
+    if (viewSnapshots.blindspot) {
+      restoreBlindspot(viewSnapshots.blindspot);
+    } else if (!nodes.length) {
+      startSession("Miles_Davis");
+    }
   }
 }
 
@@ -957,7 +1074,11 @@ function wireSearch(input, results, onPick) {
 
 wireSearch(landingInput, landingResults, m => startSession(m.title));
 wireSearch(searchInput, searchResults, m => {
-  if (state.view !== "blindspot") startSession(m.title);
+  if (state.view !== "blindspot") {
+    // Save whatever view we're leaving so the user can come back to it.
+    captureCurrentView();
+    startSession(m.title);
+  }
   else if (!nodeMap.has(m.title)) startSession(m.title);
   else selectNode(m.title);
 });
@@ -976,6 +1097,20 @@ document.getElementById("fit-btn").addEventListener("click", () => {
   fitTo(nodes.map(n => n.id), 500);
 });
 document.getElementById("restart-btn").addEventListener("click", () => {
+  // Start over only clears the *current* view. The other view's saved
+  // map / selection / panel / zoom stays around.
+  const v = state.view;
+  if (v === "whitespace") {
+    viewSnapshots.whitespace = null;
+    state.whitespaceData = null;
+    clearMap();
+    panelEmpty.hidden = false; panelBody.hidden = true;
+    return;
+  }
+  // Default (blindspot or any other on-canvas state): send the user
+  // back to landing to pick a new starting topic.
+  viewSnapshots.blindspot = null;
+  state.blindspotCache = new Map();
   clearMap();
   state.view = "landing";
   appEl.hidden = true;
@@ -1249,6 +1384,7 @@ async function loadWhitespace() {
 
   restartSim(0.6);
   renderGraph();
+  state.whitespaceData = data;  // cached for the view snapshot
   renderWhitespacePanel(data);
   setTimeout(() => { freezeNodes(); fitTo(nodes.map(n => n.id), 500); }, 180);
 }
