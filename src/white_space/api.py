@@ -73,10 +73,32 @@ def _coverage_pattern(display_title: str) -> re.Pattern:
     before matching, so a note that mentions 'Kind of Blue' counts as
     covering 'Kind of Blue (Miles Davis album)'. Using \\b word boundaries
     prevents 'Jazz' from matching 'Jazzman'."""
-    core = re.sub(r"\s*\([^)]*\)\s*$", "", display_title).strip()
-    if not core:
-        core = display_title
+    core = _title_core(display_title)
     return re.compile(r"\b" + re.escape(core) + r"\b", re.IGNORECASE)
+
+
+def _title_core(display_title: str) -> str:
+    """Display title with parenthetical disambiguator stripped. Kept separate
+    so the near-dup and wiki-link checks can share the same normalisation."""
+    core = re.sub(r"\s*\([^)]*\)\s*$", "", display_title).strip()
+    return core or display_title.strip()
+
+
+# Matches Obsidian/MediaWiki [[target]] and [[target|display]] links. The
+# alt-text after | is discarded — the target is what names the concept.
+_WIKI_LINK_RE = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]")
+
+
+def _extract_wiki_links(text: str) -> list[str]:
+    """Normalised [[wiki link]] targets in a note: underscores to spaces,
+    whitespace collapsed, lowercased."""
+    out: list[str] = []
+    for m in _WIKI_LINK_RE.finditer(text):
+        tgt = m.group(1).strip().replace("_", " ")
+        tgt = re.sub(r"\s+", " ", tgt).lower()
+        if tgt:
+            out.append(tgt)
+    return out
 
 
 # One shared mutable namespace for everything we load at startup. Using
@@ -331,15 +353,21 @@ def whitespace(req: WhitespaceRequest):
         note_emb, note_titles, S.sem_emb, S.titles, k_per_note=req.k_per_note,
     )
 
-    # Treat a topic as covered when its title appears in any note's text
-    # (case-insensitive, whole-phrase) OR when any note's title is a
-    # substring of the topic's title — the "near-duplicate" rule, so
+    # Treat a topic as covered when (a) its title appears in any note's
+    # text as a whole phrase, case-insensitive; (b) any note's filename is
+    # a substring of the topic's title — the "near-duplicate" rule, so
     # "John Coltrane discography" is hidden when a note is called
-    # "john coltrane". We build one haystack per note for the first
-    # check and a lower-cased list of note titles for the second.
+    # "john coltrane"; or (c) any note's [[wiki link]] target matches the
+    # topic's title. Wiki links are explicit author statements that the
+    # topic is already in view, so they count as mentions even when the
+    # bracketed form would slip past the whole-phrase regex (e.g.
+    # `[[Memory_Consolidation]]`).
     haystacks = note_texts  # already read above
     note_title_cores = [nt.strip().lower() for nt in note_titles]
     note_title_cores = [c for c in note_title_cores if c]
+    wiki_link_targets: set[str] = set()
+    for text in note_texts:
+        wiki_link_targets.update(_extract_wiki_links(text))
 
     kept = []
     for article, entry in beh_pool.items():
@@ -348,7 +376,8 @@ def whitespace(req: WhitespaceRequest):
         covered = any(pat.search(h) for h in haystacks)
         disp_lower = disp.lower()
         near_dup = any(c in disp_lower for c in note_title_cores)
-        if (covered or near_dup) and req.hide_covered:
+        wiki_hit = _title_core(disp).lower() in wiki_link_targets
+        if (covered or near_dup or wiki_hit) and req.hide_covered:
             continue
         in_sem = article in sem_pool
         label = "both" if in_sem else "behavioral only"
@@ -359,7 +388,7 @@ def whitespace(req: WhitespaceRequest):
             "best_cosine": round(entry.best_score, 3),
             "notes": entry.notes,
             "baseline_also": in_sem,
-            "covered": covered or near_dup,
+            "covered": covered or near_dup or wiki_hit,
             "label": label,
             "intro": _two_sentences(_intro(article)),
         })
