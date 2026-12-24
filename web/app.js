@@ -1323,8 +1323,22 @@ async function renderLab() {
   try { data = await api("/api/results"); }
   catch (err) { labEl.innerHTML = `<p class="muted">Failed: ${err.message}</p>`; return; }
 
-  const rates = data.hit_rates || {};
-  const disc = rates.behavioral_only, lk = rates.semantic_only, sh = rates.both;
+  // Model Lab reads only the test-split CSVs so every number on the
+  // page matches the stricter held-out subset the report leads with.
+  // /api/hitrates (used elsewhere by the legend) still reports
+  // validation; it is not read here.
+  const testDisagreement = data.csvs.find(t => t.name === "test_disagreement.csv");
+  const rates = {};
+  if (testDisagreement) {
+    for (const row of testDisagreement.rows) {
+      if (row["group"] === "not_reverse_in_train") {
+        rates[row["label"]] = row["fraction_real"];
+      }
+    }
+  }
+  const disc = rates["behavioral_only"];
+  const lk = rates["semantic_only"];
+  const sh = rates["both"];
   const ratio = disc && lk ? (disc / lk) : null;
 
   labEl.innerHTML = "";
@@ -1338,7 +1352,7 @@ async function renderLab() {
   wrap.appendChild(h1);
   const lede = document.createElement("p");
   lede.className = "lede";
-  lede.textContent = "Experimental results from training a BGE encoder on Wikipedia click pairs, measured against the same encoder before fine-tuning on the November 2026 clickstream validation split.";
+  lede.textContent = "Experimental results from training a BGE encoder on Wikipedia click pairs, measured against the same encoder before fine-tuning on the held-out test split.";
   wrap.appendChild(lede);
 
   const pct = v => v != null ? `${(v * 100).toFixed(1)}%` : "—";
@@ -1360,29 +1374,29 @@ async function renderLab() {
         headline.appendChild(d);
       };
       stat(pct(sh), "shared", "Shared",
-           "Share that were real reader clicks in validation, when both models agreed on the pick.");
+           "Share that were real reader clicks in the test split, when both models agreed on the pick.");
       stat(pct(disc), "discovery", "Discovery",
-           `Share that were real reader clicks when only the click-trained model picked it${ratio ? `, about ${ratio.toFixed(1)}× Text match.` : "."}`);
+           `Share that were real reader clicks in the test split when only the click-trained model picked it${ratio ? `, about ${ratio.toFixed(1)}× Text match.` : "."}`);
       stat(pct(lk), "semantic", "Text match",
-           "Share that were real reader clicks when only the text-similarity model picked it.");
+           "Share that were real reader clicks in the test split when only the text-similarity model picked it.");
       frag.appendChild(headline);
       const p = document.createElement("p");
-      p.textContent = "All percentages are shares that were real reader clicks in validation. They are lower bounds — validation lists only a handful of clicks per source, so good recommendations that readers didn't happen to click still count as misses.";
+      p.textContent = "All percentages are shares that were real reader clicks in the test split. They are lower bounds — the test split lists only a handful of clicks per source, so good recommendations that readers didn't happen to click still count as misses.";
       frag.appendChild(p);
       return frag;
     })(),
   });
 
-  // 02. Bar chart
+  // 02. Bar chart — test split only.
   sections.push({
     num: "02",
-    title: "Recall and NDCG on pairs whose reverse edge is not in train",
+    title: "Recall and NDCG on the stricter test subset",
     body: (() => {
       const frag = document.createDocumentFragment();
       const fig = document.createElement("div");
       fig.className = "lab-figure";
-      const baselineCsv = data.csvs.find(t => t.name === "baselines.csv");
-      const finetunedCsv = data.csvs.find(t => t.name === "finetuned.csv");
+      const baselineCsv = data.csvs.find(t => t.name === "test_baselines.csv");
+      const finetunedCsv = data.csvs.find(t => t.name === "test_finetuned.csv");
       const allRows = [...(baselineCsv?.rows || []), ...(finetunedCsv?.rows || [])];
       const hard = allRows.filter(r => r["group"] === "not_reverse_in_train" && r["ndcg_at_10"] != null);
       const chartRows = hard
@@ -1391,30 +1405,30 @@ async function renderLab() {
       fig.appendChild(buildBarChart(chartRows));
       const cap = document.createElement("div");
       cap.className = "fig-cap";
-      cap.textContent = "The click-trained BGE encoder sits above every baseline on the hard subset. Co-target comes closest among the click-only methods; the text-similarity models cluster below.";
+      cap.textContent = "The click-trained BGE encoder sits above every baseline on the stricter test subset. Co-target comes closest among the click-only methods; the text-similarity models cluster below.";
       fig.appendChild(cap);
       frag.appendChild(fig);
       return frag;
     })(),
   });
 
-  // 03. Relevance vs novelty
-  const relnov = data.figures.find(x => x.name === "relevance_novelty.png");
+  // 03. Relevance vs novelty — the test-subset figure.
+  const relnov = data.figures.find(x => x.name === "relevance_novelty_test.png");
   if (relnov) {
     sections.push({
       num: "03",
-      title: "Relevance against novelty on the hard subset",
+      title: "Relevance against novelty on the stricter test subset",
       body: (() => {
         const frag = document.createDocumentFragment();
         const fig = document.createElement("div");
         fig.className = "lab-figure";
         const img = document.createElement("img");
         img.src = relnov.url + "?v=" + Date.now();
-        img.alt = "Relevance vs novelty";
+        img.alt = "Relevance vs novelty on the stricter test subset";
         fig.appendChild(img);
         const cap = document.createElement("div");
         cap.className = "fig-cap";
-        cap.textContent = "The amber line is the curiosity slider sweeping Familiar → Unexpected. Balanced sits at the top of the curve; moving toward Unexpected trades relevance for novelty, which is the honest cost of surfacing less-popular picks.";
+        cap.textContent = "The amber line is the curiosity slider sweeping Familiar → Unexpected. Balanced sits at the top of the curve; moving toward Unexpected trades relevance for novelty.";
         fig.appendChild(cap);
         frag.appendChild(fig);
         return frag;
@@ -1473,12 +1487,13 @@ async function renderLab() {
   summary.textContent = "Detailed results";
   details.appendChild(summary);
   const TABLE_CAPTIONS = {
-    "baselines.csv": "Eight baselines on the full validation split.",
-    "finetuned.csv": "The click-trained BGE encoder on the same split.",
-    "disagreement.csv": "Per-label stats: how often the two models' top-10 agreed and the share that were real reader clicks.",
-    "slider.csv": "Scores at five curiosity positions from Familiar to Unexpected.",
+    "test_baselines.csv": "Eight baselines on the test split.",
+    "test_finetuned.csv": "The click-trained BGE encoder on the test split.",
+    "test_disagreement.csv": "Per-label stats on the test split: how often the two models' top-10 agreed and the share that were real reader clicks.",
+    "test_slider.csv": "Scores at five curiosity positions on the test split, Familiar to Unexpected.",
   };
-  for (const t of data.csvs) {
+  const testCsvs = data.csvs.filter(t => t.name.startsWith("test_"));
+  for (const t of testCsvs) {
     const tbl = document.createElement("div"); tbl.className = "lab-table";
     const h3 = document.createElement("h3"); h3.textContent = `${t.name} — ${TABLE_CAPTIONS[t.name] || ""}`.trim();
     tbl.appendChild(h3);
