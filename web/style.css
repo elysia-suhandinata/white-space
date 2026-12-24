@@ -351,10 +351,9 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   pointer-events: none;
   z-index: 5;
 }
-#app[data-view="lab"] #view-explainer { display: none; }
-/* Push the My-notes vault card down so the explainer has its own line. */
-#app[data-view="whitespace"] #whitespace-controls {
-  top: calc(var(--topnav-h) + var(--toolbar-h) + 52px);
+#app[data-view="lab"] #view-explainer,
+#app[data-view="whitespace"] #view-explainer {
+  display: none;
 }
 
 /* =============================================================
@@ -641,94 +640,37 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
    White Space vault
    ============================================================= */
 
+/* My notes empty state — one centred card over the canvas area. */
 #whitespace-controls {
   position: absolute;
-  top: calc(var(--topnav-h) + var(--toolbar-h) + 18px);
-  left: 24px;
-  width: 360px;
-  /* Shifted down 52px in My notes (to clear #view-explainer) + 18px
-   * gap before the viewport bottom = 70px of reserved vertical space. */
-  max-height: calc(100vh - var(--topnav-h) - var(--toolbar-h) - 70px);
-  overflow-y: auto;
-  display: flex; flex-direction: column; gap: 16px;
+  top: calc(var(--topnav-h) + var(--toolbar-h));
+  left: 0; right: var(--inspector-w); bottom: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
   z-index: 10;
 }
-
-/* Scrollbar styling inside the My notes column, subtle. */
-#whitespace-controls::-webkit-scrollbar { width: 6px; }
-#whitespace-controls::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-
-/* Intro block — expanded until a collection is loaded. */
-.ws-intro {
+.ws-empty-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-large);
-  padding: 18px;
+  padding: 32px 36px;
+  width: min(520px, 100%);
+  display: flex; flex-direction: column; gap: 14px;
 }
-.ws-intro-head {
+.ws-empty-heading {
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 400;
   letter-spacing: -0.01em;
   line-height: 1.15;
   color: var(--text-primary);
-  margin: 0 0 10px;
+  margin: 0;
 }
-.ws-intro-body-text {
+.ws-empty-body {
   color: var(--text-secondary);
   font-size: 15px;
   line-height: 1.55;
-  margin: 0 0 12px;
-}
-.ws-intro-steps {
-  margin: 0 0 14px;
-  padding-left: 20px;
-  color: var(--text-secondary);
-  font-size: 14.5px;
-  line-height: 1.55;
-}
-.ws-intro-steps li { margin-bottom: 6px; }
-.ws-intro-save {
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.55;
-  margin: 0;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.ws-intro-toggle {
-  display: none;    /* visible only when collapsed */
-  align-items: center; gap: 8px;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 14px;
-  padding: 2px 0;
-  cursor: pointer;
-}
-.ws-intro-toggle .caret {
-  color: var(--text-muted);
-  transition: transform 160ms var(--ease);
-  display: inline-block;
-}
-/* Collapsed: show only the toggle row. */
-.ws-intro.collapsed { padding: 10px 14px; }
-.ws-intro.collapsed .ws-intro-toggle { display: inline-flex; }
-.ws-intro.collapsed .ws-intro-toggle .caret { transform: rotate(-90deg); }
-.ws-intro.collapsed #whitespace-intro-body { display: none; }
-.vault-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  padding: 18px;
-  display: flex; flex-direction: column; gap: 10px;
-}
-.vault-head {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: var(--text-muted);
-  margin-bottom: 2px;
+  margin: 0 0 4px;
 }
 .vault-row {
   display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
