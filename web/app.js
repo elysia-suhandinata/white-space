@@ -1807,6 +1807,7 @@ async function renderLab() {
 
   container.appendChild(renderLabHeader(ctx));
   container.appendChild(renderLabAbout(ctx));
+  container.appendChild(renderLabHowItWorks(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1858,6 +1859,40 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 3 — How it works
+ * ---------------------------------------------------------- */
+
+function renderLabHowItWorks(_ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+  section.innerHTML = `
+    <h2>How it works</h2>
+    <div class="lab-section-body">
+      <p>White Space compares two versions of the same embedding model.</p>
+      <div class="lab-model-cards">
+        <div class="lab-card">
+          <div class="lab-card-label">ORIGINAL MODEL</div>
+          <h3 class="lab-card-title">BGE-small</h3>
+          <p class="lab-card-text">Recommends articles based on the similarity of their content.</p>
+        </div>
+        <div class="lab-card amber">
+          <div class="lab-card-label amber">FINE-TUNED MODEL</div>
+          <h3 class="lab-card-title">BGE-small fine-tuned on clickstream data.</h3>
+          <p class="lab-card-text">Learns relationships from Wikipedia reader behavior.</p>
+        </div>
+      </div>
+      <p>Recommendations in Explore are categorized according to which model identified them:</p>
+      <div class="lab-category-row">
+        <div class="lab-category"><span class="lab-dot semantic"></span><span><strong>Text Match</strong> Original model only.</span></div>
+        <div class="lab-category"><span class="lab-dot discovery"></span><span><strong>Discovery</strong> Fine-tuned model only.</span></div>
+        <div class="lab-category"><span class="lab-dot shared"></span><span><strong>Shared</strong> Both models.</span></div>
+      </div>
+    </div>
+  `;
+  return section;
 }
 
 /* ------------------------------------------------------------

@@ -923,6 +923,79 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   .lab-section-body p.lead { font-size: 17px; }
 }
 
+/* ----- Lab card primitives ----- */
+
+.lab-card {
+  background: var(--lab-card-bg);
+  border: 1px solid var(--lab-card-border);
+  border-radius: 10px;
+  padding: 22px 24px;
+}
+.lab-card.amber { border-color: var(--lab-amber-border); }
+
+.lab-card-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--lab-semantic-text);
+  margin-bottom: 10px;
+}
+.lab-card-label.amber { color: var(--lab-discovery); }
+.lab-card-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.2;
+  margin: 0 0 8px;
+  color: var(--lab-fg);
+}
+.lab-card-text {
+  color: var(--lab-fg-secondary);
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* ----- Section 3 – How it works ----- */
+
+.lab-model-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-bottom: 28px;
+}
+@media (max-width: 760px) {
+  .lab-model-cards { grid-template-columns: 1fr; }
+}
+
+.lab-category-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 36px;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--lab-hairline);
+  margin-top: 22px;
+}
+.lab-category {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--lab-fg-secondary);
+  font-size: 15px;
+}
+.lab-category .lab-dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  display: inline-block;
+  transform: translateY(2px);
+}
+.lab-category .lab-dot.shared    { background: var(--lab-shared); }
+.lab-category .lab-dot.discovery { background: var(--lab-discovery); }
+.lab-category .lab-dot.semantic  { background: var(--lab-semantic-dot); }
+.lab-category strong {
+  color: var(--lab-fg);
+  font-weight: 600;
+}
+
 /* ----- Section 1: Header ----- */
 
 .lab-header { grid-template-columns: minmax(0, 1fr); }
