@@ -2000,6 +2000,9 @@ function renderLabTechnicalDetails(ctx) {
     })
     .filter(Boolean);
   const fmt = (v, digits) => (v == null || Number.isNaN(v)) ? "—" : v.toFixed(digits);
+  // Coverage is stored as a 0–1 fraction in the CSVs; show it as a
+  // one-decimal percentage so the row matches the README's table.
+  const fmtPct = v => (v == null || Number.isNaN(v)) ? "—" : (v * 100).toFixed(1) + "%";
   const tableHtml = `
     <p>All numbers are from <code>results/test_baselines.csv</code> and <code>results/test_finetuned.csv</code> on the <code>not_reverse_in_train</code> group.</p>
     <table class="lab-tech-table">
@@ -2013,7 +2016,7 @@ function renderLabTechnicalDetails(ctx) {
             <td>${fmt(r["recall_at_10"], 4)}</td>
             <td>${fmt(r["ndcg_at_10"], 4)}</td>
             <td>${fmt(r["novelty"], 2)}</td>
-            <td>${fmt(r["coverage"], 4)}</td>
+            <td>${fmtPct(r["coverage"])}</td>
           </tr>
         `).join("")}
       </tbody>
@@ -2447,7 +2450,7 @@ function renderLabPerformance(ctx) {
 
   const lead = document.createElement("p");
   lead.className = "lead";
-  lead.textContent = "The fine-tuned model was evaluated against eight baselines. Compared with the original BGE-small model, fine-tuning improved Recall@10 by 32% and NDCG@10 by 25%.";
+  lead.textContent = "The fine-tuned model was evaluated against eight baselines. Compared with the original BGE-small model, fine-tuning improved Recall@10 by 31% and NDCG@10 by 25%.";
   body.appendChild(lead);
 
   // The bar chart card.
@@ -2693,7 +2696,7 @@ function renderLabHeader(_ctx) {
           <div class="lab-stat-caption">Improvement in NDCG@10</div>
         </div>
         <div>
-          <div class="lab-stat-num amber">+32%</div>
+          <div class="lab-stat-num amber">+31%</div>
           <div class="lab-stat-caption">Improvement in Recall@10</div>
         </div>
         <div>

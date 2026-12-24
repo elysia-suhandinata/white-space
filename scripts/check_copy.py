@@ -8,7 +8,7 @@ mismatch and exits non-zero so it can be wired into a pre-commit or CI
 check.
 
 What is checked:
-    - "+32%" Recall@10 improvement (test, not_reverse_in_train)
+    - "+31%" Recall@10 improvement (test, not_reverse_in_train)
     - "+25%" NDCG@10 improvement  (test, not_reverse_in_train)
     - "35.3% / 14.5% / 7.0%" shared / discovery / text-match hit rates
       (test_disagreement.csv, not_reverse_in_train)
@@ -67,7 +67,7 @@ def check() -> list[str]:
 
     claims = [
         # label,                 copy says,  measured,                    display rule
-        ("Recall@10 improvement", 32,        round(recall_imp),           "whole %"),
+        ("Recall@10 improvement", 31,        round(recall_imp),           "whole %"),
         ("NDCG@10 improvement",   25,        round(ndcg_imp),             "whole %"),
         ("Shared hit rate",       35.3,      round(both["fraction_real"] * 1000) / 10, "one-decimal %"),
         ("Discovery hit rate",    14.5,      round(beh["fraction_real"]  * 1000) / 10, "one-decimal %"),
