@@ -1110,8 +1110,12 @@ async function goToView(view) {
     if (viewSnapshots.whitespace) {
       restoreWhitespace(viewSnapshots.whitespace);
     } else {
+      // First visit this session: show the picker card over an empty
+      // canvas. Nothing loads until the user clicks Load collection.
       clearMap();
-      await loadWhitespace();
+      state.whitespaceData = null;
+      state.wsShowCard = true;
+      updateWhitespaceUI();
     }
     return;
   }
@@ -1705,6 +1709,14 @@ function updateWhitespaceUI() {
   const loaded = Boolean(state.whitespaceData);
   if (whitespaceControls) whitespaceControls.hidden = !inView || !showCard;
   if (whitespaceLoadedBar) whitespaceLoadedBar.hidden = !inView || showCard || !loaded;
+  // Inspector empty-state copy is view-dependent: in My notes before
+  // any collection is loaded, prompt for one; everywhere else the
+  // standard "Select an article" line is correct.
+  if (panelEmpty) {
+    panelEmpty.textContent = (inView && !loaded)
+      ? "Choose a collection to begin."
+      : "Select an article to open it here.";
+  }
   if (loaded && inView) {
     const d = state.whitespaceData;
     // Examples lead with a small "Example" prefix so the two shipped
