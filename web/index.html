@@ -122,8 +122,27 @@
       <button id="save-trail-btn" title="Download your path as a markdown reading list">Save trail</button>
     </div>
 
-    <!-- White Space vault (only visible in that view). -->
+    <!-- My notes intro + collection vault (only visible in that view). -->
     <div id="whitespace-controls" hidden>
+      <!-- Expanded explainer (shown until a collection is loaded) and
+           collapsed "How this works" toggle (shown after). -->
+      <div id="whitespace-intro" class="ws-intro">
+        <button id="whitespace-intro-toggle" class="ws-intro-toggle"
+                aria-expanded="true">
+          <span class="caret">▾</span><span class="ws-intro-toggle-label">How this works</span>
+        </button>
+        <div id="whitespace-intro-body">
+          <h2 class="ws-intro-head">Find what your notes are missing</h2>
+          <p class="ws-intro-body-text">Point White Space at a folder of markdown notes. It reads each note, finds the Wikipedia topics closest to it, and shows the ones your notes never mention.</p>
+          <ol class="ws-intro-steps">
+            <li>Pick the sample jazz collection or choose your own folder.</li>
+            <li>Press "Load collection". White boxes are your notes; dots are suggested topics.</li>
+            <li>Click a topic to read about it and see which notes suggested it.</li>
+          </ol>
+          <p class="ws-intro-save">Save as note writes a new markdown file into the collection's folder with the topic's Wikipedia intro and backlinks to the notes that suggested it.</p>
+        </div>
+      </div>
+
       <div class="vault-card">
         <div class="vault-head">Research collection</div>
         <div class="vault-row">

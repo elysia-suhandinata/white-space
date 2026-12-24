@@ -160,6 +160,8 @@ const vaultOwn = document.getElementById("vault-own");
 const vaultOwnFields = document.getElementById("vault-own-fields");
 const vaultPath = document.getElementById("vault-path");
 const hideCoveredInput = document.getElementById("hide-covered");
+const whitespaceIntro = document.getElementById("whitespace-intro");
+const whitespaceIntroToggle = document.getElementById("whitespace-intro-toggle");
 const labEl = document.getElementById("lab");
 const filterChips = document.querySelectorAll(".filter-chip");
 
@@ -917,6 +919,11 @@ function setView(view) {
   resetFilters();
   renderTrail();
   updateBackButton();
+  // My notes intro collapses when a collection is already loaded; stays
+  // expanded otherwise so first-time visitors see the explainer.
+  if (view === "whitespace") {
+    setIntroCollapsed(Boolean(state.whitespaceData));
+  }
 }
 
 function resetFilters() {
@@ -1169,6 +1176,8 @@ document.getElementById("restart-btn").addEventListener("click", () => {
     state.whitespaceData = null;
     clearMap();
     panelEmpty.hidden = false; panelBody.hidden = true;
+    // Re-expand the intro so first-time explainer shows again.
+    setIntroCollapsed(false);
     return;
   }
   // Default (blindspot or any other on-canvas state): send the user
@@ -1382,7 +1391,27 @@ document.querySelectorAll("#view-toggle button").forEach(btn => {
 
 vaultSample.addEventListener("change", () => vaultOwnFields.hidden = vaultSample.checked);
 vaultOwn.addEventListener("change", () => vaultOwnFields.hidden = !vaultOwn.checked);
-document.getElementById("load-vault").addEventListener("click", loadWhitespace);
+
+function setIntroCollapsed(collapsed) {
+  if (!whitespaceIntro) return;
+  whitespaceIntro.classList.toggle("collapsed", collapsed);
+  if (whitespaceIntroToggle) {
+    whitespaceIntroToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  }
+}
+if (whitespaceIntroToggle) {
+  whitespaceIntroToggle.addEventListener("click", () => {
+    const wasCollapsed = whitespaceIntro.classList.contains("collapsed");
+    setIntroCollapsed(!wasCollapsed);
+  });
+}
+
+document.getElementById("load-vault").addEventListener("click", async () => {
+  await loadWhitespace();
+  // After a collection is loaded the intro collapses to a single-line
+  // "How this works" toggle so it doesn't cover the map.
+  setIntroCollapsed(true);
+});
 
 async function loadWhitespace() {
   clearMap();
