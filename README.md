@@ -4,6 +4,8 @@ White Space is a knowledge discovery app that compares two ways of recommending 
 
 It tests whether fine-tuning a text embedding model on Wikipedia clickstream data can find connections that text-similarity models overlook. The idea came from [SmallUniverse](https://smalluniverse.io/), a browser game about connecting seemingly unrelated topics.
 
+**[Try the live demo](https://elysia-suhandinata.github.io/white-space/)**
+
 ![White Space Explore interface](docs/explore.png)
 
 ## What it does
