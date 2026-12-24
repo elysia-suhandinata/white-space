@@ -9,7 +9,7 @@ It tests whether fine-tuning a text embedding model on Wikipedia clickstream dat
 ## What it does
 
 - **Explore:** An interactive graph of related articles, labelled by which model recommended them. A curiosity slider shifts the ranking from familiar to unexpected.
-- **My Notes:** Suggests related topics that a folder of Markdown notes (including an Obsidian vault) does not mention.
+- **My Notes:** Suggests related topics that a folder of Markdown notes (including an Obsidian vault) does not mention. Two example collections are included.
 - **Model Lab:** The experimental results and training methodology.
 
 ## Quick start
@@ -45,7 +45,7 @@ The fine-tuned model was compared with eight baselines on a held-out test set. T
 | Original BGE-small | 0.0932 | 0.1800 | 17.17 | 41.9% |
 | **Fine-tuned BGE-small** | 0.1226 | **0.2258** | **17.52** | 43.1% |
 
-Fine-tuning improved Recall@10 by 32% and NDCG@10 by 25% over the original BGE-small. Reverse clicks scores zero here by construction, because it can only recommend articles whose reversed pair appeared in training.
+Fine-tuning improved Recall@10 by 31% and NDCG@10 by 25% over the original BGE-small. Reverse clicks scores zero here by construction, because it can only recommend articles whose reversed pair appeared in training.
 
 Where the two BGE-small models disagreed, recommendations made only by the fine-tuned model matched observed reader clicks about twice as often:
 
