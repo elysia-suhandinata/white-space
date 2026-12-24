@@ -191,34 +191,10 @@
       </div>
     </aside>
 
-    <!-- Compact expandable legend at bottom-left. -->
-    <footer id="legend" class="collapsed">
-      <button id="legend-toggle" class="legend-row-compact" aria-expanded="false">
-        <span class="dot shared"></span>Shared
-        <span class="dot discovery"></span>Discovery
-        <span class="dot semantic"></span>Text match
-      </button>
-      <div id="legend-expanded">
-        <div class="legend-head">
-          <span>Legend</span>
-          <span class="info" id="legend-info" tabindex="0"
-                aria-label="Technical names and lower-bound caveat">?</span>
-        </div>
-        <div id="legend-rows"></div>
-        <div class="legend-encoding">
-          <div>Node size: better click-trained rank, larger circle.</div>
-          <div>Line thickness: click-trained similarity.</div>
-        </div>
-      </div>
-    </footer>
+    <!-- Shared / Discovery / Text match legend lives in the top-left
+         filter chips. Bottom-left legend removed as a duplicate. -->
 
     <!-- Tooltips -->
-    <div id="legend-tooltip" class="tooltip" hidden>
-      <b>What these models are</b><br>
-      Text similarity comes from BAAI/bge-small-en-v1.5 on article intros.<br>
-      Reader behaviour comes from a BGE encoder fine-tuned on Wikipedia click pairs.<br><br>
-      <i>The percentages are lower bounds on the real hit rate. Validation only lists a handful of clicks per source, so good recommendations people did not happen to click there still count as misses.</i>
-    </div>
     <div id="curiosity-tooltip" class="tooltip" hidden>
       Familiar leans on text similarity. Unexpected leans on reader behaviour and adds a small novelty bonus. A minimum-relevance floor keeps nothing outside the click-trained top 100 from appearing.
     </div>

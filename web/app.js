@@ -47,12 +47,6 @@ const VIS_NAME = {
   "discovery": "Discovery",
   "semantic": "Text match",
 };
-const LEGEND_SENTENCE = {
-  "shared": "Shared: in both models' top 10",
-  "discovery": "Discovery: only in the click-trained model's top 10",
-  "semantic": "Text match: only in the text-similarity model's top 10",
-};
-const HIT_KEY = { "shared": "both", "discovery": "behavioral_only", "semantic": "semantic_only" };
 const METHOD_DISPLAY = {
   "popularity": "Most popular",
   "reverse_clicks": "Reverse clicks",
@@ -76,7 +70,6 @@ const state = {
   curiosity: 0.5,            // [0, 1]: 0 Familiar, 0.5 Balanced, 1 Unexpected
   filters: { "both": true, "behavioral only": true, "semantic only": true },
   trail: [],
-  hitRates: {},
   blindspotCache: new Map(),  // title -> Map(curiosity -> response)
   whitespaceData: null,       // last loaded My notes payload
 };
@@ -149,9 +142,6 @@ const panelSections = document.getElementById("inspector-sections");
 const curiositySlider = document.getElementById("curiosity-slider");
 const changeCountEl = document.getElementById("change-count");
 const hoverCard = document.getElementById("hover-card");
-const legendRows = document.getElementById("legend-rows");
-const legendInfo = document.getElementById("legend-info");
-const legendTooltip = document.getElementById("legend-tooltip");
 const curiosityTooltip = document.getElementById("curiosity-tooltip");
 const curiosityInfo = document.querySelector("#curiosity .info");
 const whitespaceControls = document.getElementById("whitespace-controls");
@@ -1341,28 +1331,6 @@ if (curiosityInfo) {
   });
   curiosityInfo.addEventListener("blur", () => hideTooltip(curiosityTooltip));
 }
-legendInfo.addEventListener("mouseenter", () => {
-  const r = legendInfo.getBoundingClientRect();
-  showTooltip(legendTooltip, r.left - 12, r.top - 220);
-});
-legendInfo.addEventListener("mouseleave", () => hideTooltip(legendTooltip));
-
-/* Legend collapse toggle */
-const legendEl = document.getElementById("legend");
-const legendToggle = document.getElementById("legend-toggle");
-legendToggle.addEventListener("click", (ev) => {
-  ev.stopPropagation();
-  const collapsed = legendEl.classList.toggle("collapsed");
-  legendToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
-});
-// Click outside the legend collapses it back.
-document.addEventListener("mousedown", (ev) => {
-  if (!legendEl.contains(ev.target) && !legendEl.classList.contains("collapsed")) {
-    legendEl.classList.add("collapsed");
-    legendToggle.setAttribute("aria-expanded", "false");
-  }
-});
-
 /* ============================================================
  * Filter chips
  * ============================================================ */
@@ -1861,7 +1829,7 @@ window.addEventListener("keydown", (ev) => {
   }
   if (ev.key === "Escape") {
     hoverCard.hidden = true; hoverCard.classList.remove("visible");
-    hideTooltip(legendTooltip); hideTooltip(curiosityTooltip);
+    hideTooltip(curiosityTooltip);
   }
 });
 
@@ -1882,37 +1850,6 @@ window.addEventListener("resize", () => {
  * Boot
  * ============================================================ */
 
-(async function boot() {
-  try {
-    const hr = await api("/api/hitrates");
-    state.hitRates = hr.hit_rates || {};
-    renderLegend();
-  } catch (err) {
-    console.error("hitrates failed", err);
-  }
-})();
-
-function renderLegend() {
-  legendRows.innerHTML = "";
-  for (const vis of ["shared", "discovery", "semantic"]) {
-    const rate = state.hitRates[HIT_KEY[vis]];
-    const row = document.createElement("div");
-    row.className = "legend-row";
-    const dot = document.createElement("span");
-    dot.className = `dot ${vis}`;
-    row.appendChild(dot);
-    const col = document.createElement("div");
-    col.style.flex = "1";
-    const txt = document.createElement("div");
-    txt.textContent = LEGEND_SENTENCE[vis];
-    col.appendChild(txt);
-    if (rate != null) {
-      const rt = document.createElement("span");
-      rt.className = "rate";
-      rt.textContent = `${(rate * 100).toFixed(0)}% share that were real reader clicks in validation (a lower bound)`;
-      col.appendChild(rt);
-    }
-    row.appendChild(col);
-    legendRows.appendChild(row);
-  }
-}
+// Boot used to fetch /api/hitrates for the legend; the legend was
+// removed so there is nothing to fetch here. Model Lab computes its own
+// hit rates from the test CSVs in renderLab.
