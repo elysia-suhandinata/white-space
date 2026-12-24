@@ -640,6 +640,39 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
    White Space vault
    ============================================================= */
 
+/* My notes loaded state — slim bar at the top-left of the map. */
+#whitespace-loaded-bar {
+  position: absolute;
+  top: calc(var(--topnav-h) + var(--toolbar-h) + 14px);
+  left: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  padding: 7px 14px;
+  font-size: 14px;
+  z-index: 10;
+}
+.ws-bar-name { font-weight: 500; color: var(--text-primary); }
+.ws-bar-count { color: var(--text-secondary); }
+.ws-bar-dot { color: var(--text-muted); font-weight: 500; }
+#ws-change-btn {
+  background: transparent; border: none;
+  color: var(--accent);
+  font-size: 14px;
+  padding: 0;
+  cursor: pointer;
+  border-bottom: 1px dashed transparent;
+}
+#ws-change-btn:hover {
+  color: var(--text-primary);
+  border-bottom-color: var(--text-muted);
+}
+#ws-bar-info { margin-left: 2px; }
+#app:not([data-view="whitespace"]) #whitespace-loaded-bar { display: none; }
+
 /* My notes empty state — one centred card over the canvas area. */
 #whitespace-controls {
   position: absolute;
@@ -710,6 +743,7 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 #app[data-view="lab"] #inspector,
 #app[data-view="lab"] #toolbar,
 #app[data-view="lab"] #whitespace-controls,
+#app[data-view="lab"] #whitespace-loaded-bar,
 #app[data-view="lab"] #canvas-wrap,
 #app[data-view="lab"] #map-controls {
   display: none;

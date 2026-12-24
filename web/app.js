@@ -150,6 +150,12 @@ const vaultOwn = document.getElementById("vault-own");
 const vaultOwnFields = document.getElementById("vault-own-fields");
 const vaultPath = document.getElementById("vault-path");
 const hideCoveredInput = document.getElementById("hide-covered");
+const whitespaceLoadedBar = document.getElementById("whitespace-loaded-bar");
+const wsBarName = document.getElementById("ws-bar-name");
+const wsBarCount = document.getElementById("ws-bar-count");
+const wsChangeBtn = document.getElementById("ws-change-btn");
+const wsBarInfo = document.getElementById("ws-bar-info");
+const wsBarTooltip = document.getElementById("ws-bar-tooltip");
 const labEl = document.getElementById("lab");
 const filterChips = document.querySelectorAll(".filter-chip");
 
@@ -899,8 +905,8 @@ function setView(view) {
   document.querySelectorAll("#view-toggle button").forEach(b => {
     b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false");
   });
-  whitespaceControls.hidden = view !== "whitespace";
   labEl.hidden = view !== "lab";
+  updateWhitespaceUI();
   if (explainerEl) explainerEl.textContent = VIEW_EXPLAINERS[view] || "";
   // Filter state resets each time the user switches view so a filter set
   // in one view doesn't quietly hide things in another.
@@ -1015,6 +1021,7 @@ function restoreWhitespace(snap) {
   } else {
     panelEmpty.hidden = false; panelBody.hidden = true;
   }
+  updateWhitespaceUI();
 }
 
 async function startSession(title) {
@@ -1159,6 +1166,7 @@ document.getElementById("restart-btn").addEventListener("click", () => {
     state.whitespaceData = null;
     clearMap();
     panelEmpty.hidden = false; panelBody.hidden = true;
+    updateWhitespaceUI();
     return;
   }
   // Default (blindspot or any other on-canvas state): send the user
@@ -1353,6 +1361,38 @@ vaultOwn.addEventListener("change", () => vaultOwnFields.hidden = !vaultOwn.chec
 
 document.getElementById("load-vault").addEventListener("click", loadWhitespace);
 
+// "Change" on the loaded-state bar returns to the empty-state card.
+if (wsChangeBtn) {
+  wsChangeBtn.addEventListener("click", () => {
+    viewSnapshots.whitespace = null;
+    state.whitespaceData = null;
+    clearMap();
+    panelEmpty.hidden = false; panelBody.hidden = true;
+    updateWhitespaceUI();
+  });
+}
+
+// "?" tooltip beside the loaded-state bar.
+if (wsBarInfo && wsBarTooltip) {
+  const openTip = (ev) => {
+    const r = ev.target.getBoundingClientRect();
+    showTooltip(wsBarTooltip, r.left - 12, r.bottom + 6);
+  };
+  const closeTip = () => hideTooltip(wsBarTooltip);
+  wsBarInfo.addEventListener("mouseenter", openTip);
+  wsBarInfo.addEventListener("mouseleave", closeTip);
+  wsBarInfo.addEventListener("focus", openTip);
+  wsBarInfo.addEventListener("blur", closeTip);
+}
+
+function collectionDisplayName() {
+  if (vaultSample.checked) return "The evolution of jazz";
+  const path = (vaultPath.value || "").trim();
+  if (!path) return "My notes";
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || "My notes";
+}
+
 async function loadWhitespace() {
   clearMap();
   const folder = vaultSample.checked ? "examples/vault" : vaultPath.value.trim();
@@ -1368,6 +1408,10 @@ async function loadWhitespace() {
     panelEmpty.textContent = `Failed to load vault: ${err.message}`;
     return;
   }
+
+  // Record the display name on the data so a later restoreWhitespace
+  // can repopulate the bar without re-reading the radio buttons.
+  data.collectionName = collectionDisplayName();
 
   // Wait for the wrapper to have a real size before placing nodes.
   await new Promise(afterLayout);
@@ -1419,7 +1463,26 @@ async function loadWhitespace() {
   renderGraph();
   state.whitespaceData = data;  // cached for the view snapshot
   renderWhitespacePanel(data);
+  updateWhitespaceUI();
   setTimeout(() => { freezeNodes(); fitTo(nodes.map(n => n.id), 500); }, 180);
+}
+
+function updateWhitespaceUI() {
+  // In My notes, show the empty-state card when no collection is
+  // loaded and the slim loaded-state bar when one is. Everywhere else
+  // both are hidden via CSS.
+  const loaded = Boolean(state.whitespaceData);
+  const inView = state.view === "whitespace";
+  if (whitespaceControls) whitespaceControls.hidden = !inView || loaded;
+  if (whitespaceLoadedBar) whitespaceLoadedBar.hidden = !inView || !loaded;
+  if (loaded && inView && state.whitespaceData) {
+    const d = state.whitespaceData;
+    if (wsBarName) wsBarName.textContent = d.collectionName || "My notes";
+    if (wsBarCount) {
+      const n = d.notes.length;
+      wsBarCount.textContent = `${n} ${n === 1 ? "note" : "notes"}`;
+    }
+  }
 }
 
 function renderWhitespacePanel(data) {
@@ -1802,6 +1865,7 @@ window.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
     hoverCard.hidden = true; hoverCard.classList.remove("visible");
     hideTooltip(curiosityTooltip);
+    if (wsBarTooltip) hideTooltip(wsBarTooltip);
   }
 });
 

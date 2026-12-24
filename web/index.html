@@ -122,6 +122,17 @@
       <button id="save-trail-btn" title="Download your path as a markdown reading list">Save trail</button>
     </div>
 
+    <!-- My notes loaded state: one slim bar at top-left of the map. -->
+    <div id="whitespace-loaded-bar" hidden>
+      <span class="ws-bar-name" id="ws-bar-name"></span>
+      <span class="ws-bar-dot">·</span>
+      <span class="ws-bar-count" id="ws-bar-count"></span>
+      <span class="ws-bar-dot">·</span>
+      <button id="ws-change-btn">Change</button>
+      <span class="info" id="ws-bar-info" tabindex="0"
+            aria-label="How the My notes map reads">?</span>
+    </div>
+
     <!-- My notes empty state: one centred card with the collection
          picker. Shown only when no collection is loaded. -->
     <div id="whitespace-controls" hidden>
@@ -181,6 +192,9 @@
     <!-- Tooltips -->
     <div id="curiosity-tooltip" class="tooltip" hidden>
       Familiar leans on text similarity. Unexpected leans on reader behaviour and adds a small novelty bonus. A minimum-relevance floor keeps nothing outside the click-trained top 100 from appearing.
+    </div>
+    <div id="ws-bar-tooltip" class="tooltip" hidden>
+      Boxes are your notes. Dots are topics they don't mention. Click a dot to see why it was suggested.
     </div>
 
     <div id="hover-card" hidden>
