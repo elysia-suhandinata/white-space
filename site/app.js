@@ -31,7 +31,7 @@ const RANK100_R = 4;
 const LINK_DIST = 170;
 const BRANCH_SPREAD = Math.PI * 0.55;
 const BRANCH_DIST = LINK_DIST * 1.05;
-const HOVER_DELAY_MS = 260;
+const HOVER_DELAY_MS = 250;
 const CAMERA_MS = 800;
 const SETTLE_MS = 550;
 
@@ -2956,9 +2956,15 @@ function renderLabHeader(_ctx) {
  * ============================================================ */
 
 let hoverTimer = null;
+// Id of the node whose summary we're currently waiting on. Cleared when
+// the pointer leaves or hovers a different node; the fetch-callback
+// reads this before writing into the tooltip, so a sweep across the
+// map never races a stale response into the current tooltip.
+let hoverPendingId = null;
 function onNodeHover(ev, d, on) {
   if (!on) {
     clearTimeout(hoverTimer);
+    hoverPendingId = null;
     hoverCard.classList.remove("visible");
     hoverCard.hidden = true;
     if (d.id !== state.selectedId) highlightById(d.id, false);
@@ -2967,13 +2973,29 @@ function onNodeHover(ev, d, on) {
   highlightById(d.id, true);
   clearTimeout(hoverTimer);
   hoverTimer = setTimeout(() => {
+    // Open the card immediately with the title, then fill in the
+    // first sentence when Wikipedia's REST summary returns. While it
+    // loads (or if it fails) the card shows the title only.
     hoverCard.hidden = false;
     hoverCard.querySelector(".hc-title").textContent = d.display;
-    hoverCard.querySelector(".hc-body").textContent = firstSentence(d.intro_short) || "No intro cached.";
+    hoverCard.querySelector(".hc-body").textContent = "";
     const x = Math.min(window.innerWidth - 340 - PANEL_W, ev.clientX + 16);
     const y = Math.min(window.innerHeight - 100, ev.clientY + 16);
     hoverCard.style.left = x + "px"; hoverCard.style.top = y + "px";
     hoverCard.classList.add("visible");
+
+    // Notes don't have a Wikipedia page.
+    if (d.isNote) return;
+    // Same cache fetchWikiSummary uses for the side panel, so each
+    // article is only requested once per session.
+    const forId = d.id;
+    hoverPendingId = forId;
+    fetchWikiSummary(forId).then(s => {
+      if (hoverPendingId !== forId) return;
+      if (!s) return;
+      const first = firstSentence(s.intro || s.introShort || "");
+      if (first) hoverCard.querySelector(".hc-body").textContent = first;
+    });
   }, HOVER_DELAY_MS);
 }
 
