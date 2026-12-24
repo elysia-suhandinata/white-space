@@ -334,16 +334,24 @@ def whitespace(req: WhitespaceRequest):
         note_emb, note_titles, S.sem_emb, S.titles, k_per_note=req.k_per_note,
     )
 
-    # Treat a topic as covered when its title appears in any note's text,
-    # case-insensitive and whole-phrase. We build one haystack per note.
+    # Treat a topic as covered when its title appears in any note's text
+    # (case-insensitive, whole-phrase) OR when any note's title is a
+    # substring of the topic's title — the "near-duplicate" rule, so
+    # "John Coltrane discography" is hidden when a note is called
+    # "john coltrane". We build one haystack per note for the first
+    # check and a lower-cased list of note titles for the second.
     haystacks = note_texts  # already read above
+    note_title_cores = [nt.strip().lower() for nt in note_titles]
+    note_title_cores = [c for c in note_title_cores if c]
 
     kept = []
     for article, entry in beh_pool.items():
         disp = display(article)
         pat = _coverage_pattern(disp)
         covered = any(pat.search(h) for h in haystacks)
-        if covered and req.hide_covered:
+        disp_lower = disp.lower()
+        near_dup = any(c in disp_lower for c in note_title_cores)
+        if (covered or near_dup) and req.hide_covered:
             continue
         in_sem = article in sem_pool
         label = "both" if in_sem else "behavioral only"
@@ -354,7 +362,7 @@ def whitespace(req: WhitespaceRequest):
             "best_cosine": round(entry.best_score, 3),
             "notes": entry.notes,
             "baseline_also": in_sem,
-            "covered": covered,
+            "covered": covered or near_dup,
             "label": label,
             "intro": _two_sentences(_intro(article)),
         })
