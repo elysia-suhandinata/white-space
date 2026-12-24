@@ -550,12 +550,13 @@ function renderGraph() {
  * Selection + panel
  * ============================================================ */
 
-async function selectNode(id) {
+async function selectNode(id, { pushToTrail = true } = {}) {
   if (!nodeMap.has(id)) return;
   state.selectedId = id;
-  pushTrail(id);
+  if (pushToTrail) pushTrail(id);
   renderGraph();
   renderPanel();
+  updateBackButton();
   if (!nodeMap.get(id).isNote) await renderPanelRecommendations();
 }
 
@@ -565,6 +566,61 @@ function pushTrail(id) {
   const n = nodeMap.get(id);
   state.trail.push({ id, display: n.display });
   renderTrail();
+  updateBackButton();
+}
+
+const backBtn = document.getElementById("back-btn");
+
+function updateBackButton() {
+  if (!backBtn) return;
+  // Back is enabled only when there is a previous step on the trail and
+  // we're in Explore (My notes doesn't use topic history).
+  const canGoBack = state.view === "blindspot" && state.trail.length > 1;
+  backBtn.disabled = !canGoBack;
+}
+
+function pruneTrail(predicate) {
+  // Keep only trail entries that still satisfy `predicate` (i.e. whose
+  // node still exists on the map). Used by collapseBranch to drop the
+  // collapsed topic and any descendants that just left the graph. If the
+  // selected node disappears along with them, the selection falls back
+  // to the new tail of the trail and the panel re-renders.
+  const before = state.trail.length;
+  state.trail = state.trail.filter(step => predicate(step));
+  if (state.trail.length === before) return;
+  const oldSel = state.selectedId;
+  if (!state.trail.some(s => s.id === state.selectedId)) {
+    const tail = state.trail[state.trail.length - 1];
+    state.selectedId = tail ? tail.id : null;
+  }
+  renderTrail();
+  updateBackButton();
+  if (state.selectedId !== oldSel) {
+    renderPanel();
+    if (state.selectedId) renderPanelRecommendations();
+  }
+}
+
+async function goBack() {
+  if (state.view !== "blindspot") return;
+  if (state.trail.length < 2) return;
+  state.trail.pop();  // drop current
+  const prev = state.trail[state.trail.length - 1];
+  if (!nodeMap.has(prev.id)) {
+    // Shouldn't happen (collapse prunes the trail), but be safe.
+    pruneTrail(s => nodeMap.has(s.id));
+    return;
+  }
+  renderTrail();
+  await selectNode(prev.id, { pushToTrail: false });
+  // Pan the camera to the previous node at the current zoom level, keep
+  // the rest of the map where it is.
+  const n = nodeMap.get(prev.id);
+  if (n) {
+    const current = d3.zoomTransform(svg.node());
+    const scale = Math.max(current.k, 0.9);
+    panZoomToPoint(n.x, n.y, scale, 450);
+  }
 }
 
 function renderTrail() {
@@ -831,6 +887,9 @@ function collapseBranch(id) {
   n.expanded = false;
   n.r = nodeRadius(n);
   restartSim(0.4);
+  // Collapsing drops this topic and any descendants that just left the
+  // map from the Back history.
+  pruneTrail(s => s.id !== id && nodeMap.has(s.id));
 }
 
 /* ============================================================
@@ -857,6 +916,7 @@ function setView(view) {
   // in one view doesn't quietly hide things in another.
   resetFilters();
   renderTrail();
+  updateBackButton();
 }
 
 function resetFilters() {
@@ -948,6 +1008,7 @@ function restoreBlindspot(snap) {
   state.curiosity = snap.curiosity;
   if (curiositySlider) curiositySlider.value = String(snap.curiosity);
   renderTrail();
+  updateBackButton();
   if (state.selectedId && nodeMap.get(state.selectedId)) {
     renderPanel();
     renderPanelRecommendations();
@@ -1093,6 +1154,9 @@ landingInput.focus();
  * Toolbar buttons + slider
  * ============================================================ */
 
+if (backBtn) {
+  backBtn.addEventListener("click", goBack);
+}
 document.getElementById("fit-btn").addEventListener("click", () => {
   fitTo(nodes.map(n => n.id), 500);
 });
