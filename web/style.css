@@ -715,7 +715,9 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   top: calc(var(--topnav-h) + var(--toolbar-h) + 18px);
   left: 24px;
   width: 360px;
-  max-height: calc(100vh - var(--topnav-h) - var(--toolbar-h) - 36px);
+  /* Shifted down 52px in My notes (to clear #view-explainer) + 18px
+   * gap before the viewport bottom = 70px of reserved vertical space. */
+  max-height: calc(100vh - var(--topnav-h) - var(--toolbar-h) - 70px);
   overflow-y: auto;
   display: flex; flex-direction: column; gap: 16px;
   z-index: 10;
