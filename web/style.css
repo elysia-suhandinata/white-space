@@ -1146,6 +1146,49 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 .lab-scatter .method-label.amber { fill: var(--lab-discovery); font-weight: 600; }
 .lab-scatter .leader { stroke: var(--lab-hairline); stroke-width: 0.8; }
 
+/* ----- Section 6 – Model training ----- */
+
+.lab-train-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--lab-hairline);
+  border-bottom: 1px solid var(--lab-hairline);
+  margin-bottom: 24px;
+}
+.lab-train-strip > div {
+  padding: 28px 22px;
+  border-left: 1px solid var(--lab-hairline);
+}
+.lab-train-strip > div:first-child { border-left: none; }
+.lab-train-num {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1;
+  color: var(--lab-fg);
+  margin-bottom: 8px;
+}
+.lab-train-caption {
+  font-size: 15px;
+  color: var(--lab-fg-secondary);
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .lab-train-strip { grid-template-columns: 1fr 1fr; }
+  .lab-train-strip > div { border-left: none; border-top: 1px solid var(--lab-hairline); padding: 20px 0; }
+  .lab-train-strip > div:nth-child(2) { border-left: 1px solid var(--lab-hairline); padding-left: 18px; }
+  .lab-train-strip > div:nth-child(4) { border-left: 1px solid var(--lab-hairline); padding-left: 18px; }
+  .lab-train-strip > div:nth-child(1), .lab-train-strip > div:nth-child(2) { border-top: none; }
+  .lab-train-num { font-size: 28px; }
+}
+
+.lab-loss-chart { width: 100%; display: block; }
+.lab-loss-chart .axis-tick { fill: var(--lab-fg-secondary); font-size: 11px; font-family: var(--font-body); }
+.lab-loss-chart .axis-title { fill: var(--lab-fg-secondary); font-size: 12px; font-family: var(--font-body); }
+.lab-loss-chart .gridline   { stroke: var(--lab-hairline); stroke-width: 1; }
+.lab-loss-chart .per-step   { stroke: #44443E; stroke-width: 0.6; fill: none; }
+.lab-loss-chart .rolling    { stroke: var(--lab-discovery); stroke-width: 1.8; fill: none; }
+
 /* ----- Section 1: Header ----- */
 
 .lab-header { grid-template-columns: minmax(0, 1fr); }

@@ -1810,6 +1810,7 @@ async function renderLab() {
   container.appendChild(renderLabHowItWorks(ctx));
   container.appendChild(renderLabPerformance(ctx));
   container.appendChild(renderLabRelevanceNovelty(ctx));
+  container.appendChild(renderLabTraining(ctx));
 }
 
 /* Pull every measured value the lab needs from the test CSVs. Every
@@ -1861,6 +1862,143 @@ function extractLabNumbers(data) {
     recallImp, ndcgImp,
     shared, discovery, textMatch,
   };
+}
+
+/* ------------------------------------------------------------
+ * Section 6 — Model training
+ * ---------------------------------------------------------- */
+
+function renderLabTraining(ctx) {
+  const section = document.createElement("section");
+  section.className = "lab-section";
+  const body = document.createElement("div");
+  body.className = "lab-section-body";
+
+  const h2 = document.createElement("h2");
+  h2.textContent = "Model training";
+  section.appendChild(h2);
+
+  const lead = document.createElement("p");
+  lead.className = "lead";
+  lead.textContent = "BGE-small was fine-tuned in PyTorch using contrastive learning on Wikipedia clickstream data.";
+  body.appendChild(lead);
+
+  // Four-column strip with hairlines.
+  const strip = document.createElement("div");
+  strip.className = "lab-train-strip";
+  strip.innerHTML = `
+    <div>
+      <div class="lab-train-num">500,000</div>
+      <div class="lab-train-caption">Sampled article pairs</div>
+    </div>
+    <div>
+      <div class="lab-train-num">3,907</div>
+      <div class="lab-train-caption">Training steps</div>
+    </div>
+    <div>
+      <div class="lab-train-num">128</div>
+      <div class="lab-train-caption">Batch size</div>
+    </div>
+    <div>
+      <div class="lab-train-num">~2 hours</div>
+      <div class="lab-train-caption">Colab T4 GPU</div>
+    </div>
+  `;
+  body.appendChild(strip);
+
+  // Loss chart in a card.
+  const card = document.createElement("div");
+  card.className = "lab-card";
+  card.appendChild(renderLabLossChart(ctx));
+  body.appendChild(card);
+
+  const p = document.createElement("p");
+  p.textContent = "Training loss decreased from approximately 2.0 to 0.95, indicating that the model improved at distinguishing observed article connections from other pairs within its training batches.";
+  body.appendChild(p);
+
+  section.appendChild(body);
+  return section;
+}
+
+function renderLabLossChart(ctx) {
+  const lossCsv = ctx.data.csvs.find(t => t.name === "train_loss.csv");
+  const rows = (lossCsv?.rows || [])
+    .filter(r => r["step"] != null && r["loss"] != null)
+    .map(r => ({ step: +r["step"], loss: +r["loss"] }))
+    .sort((a, b) => a.step - b.step);
+
+  const widthRef = labEl.clientWidth || window.innerWidth;
+  const outerW = Math.min(820, Math.max(540, widthRef - 220));
+  const H = 320;
+  const margin = { top: 20, right: 24, bottom: 46, left: 54 };
+
+  const maxStep = rows.length ? rows[rows.length - 1].step : 3906;
+  const maxLoss = Math.max(2.2, d3.max(rows, r => r.loss) || 2.2);
+  const xScale = d3.scaleLinear().domain([0, maxStep]).range([margin.left, outerW - margin.right]);
+  const yScale = d3.scaleLinear().domain([0, Math.ceil(maxLoss * 10) / 10]).range([H - margin.bottom, margin.top]);
+
+  const svg = d3.create("svg")
+    .attr("class", "lab-loss-chart")
+    .attr("viewBox", `0 0 ${outerW} ${H}`)
+    .attr("preserveAspectRatio", "xMidYMid meet");
+
+  // Faint horizontal gridlines at every 0.5.
+  const yTicks = [];
+  for (let v = 0; v <= yScale.domain()[1] + 0.01; v += 0.5) yTicks.push(Math.round(v * 10) / 10);
+  for (const t of yTicks) {
+    svg.append("line")
+      .attr("class", "gridline")
+      .attr("x1", margin.left).attr("x2", outerW - margin.right)
+      .attr("y1", yScale(t)).attr("y2", yScale(t));
+    svg.append("text")
+      .attr("class", "axis-tick")
+      .attr("x", margin.left - 10).attr("y", yScale(t) + 4)
+      .attr("text-anchor", "end")
+      .text(t.toFixed(1));
+  }
+
+  // X-axis ticks at 0, 1000, 2000, 3000, maxStep.
+  const xTicks = [0, 1000, 2000, 3000];
+  if (maxStep > 3000) xTicks.push(maxStep);
+  for (const t of xTicks) {
+    svg.append("text")
+      .attr("class", "axis-tick")
+      .attr("x", xScale(t)).attr("y", H - margin.bottom + 18)
+      .attr("text-anchor", "middle")
+      .text(t.toLocaleString());
+  }
+  svg.append("text")
+    .attr("class", "axis-title")
+    .attr("x", (margin.left + outerW - margin.right) / 2)
+    .attr("y", H - 6)
+    .attr("text-anchor", "middle")
+    .text("Training step");
+  svg.append("text")
+    .attr("class", "axis-title")
+    .attr("x", -(H / 2))
+    .attr("y", 18)
+    .attr("transform", "rotate(-90)")
+    .attr("text-anchor", "middle")
+    .text("Contrastive loss");
+
+  if (rows.length) {
+    const line = d3.line()
+      .x(d => xScale(d.step))
+      .y(d => yScale(d.loss));
+    // Faint per-step line.
+    svg.append("path").attr("class", "per-step").attr("d", line(rows));
+    // Amber rolling mean (window ~ 50 steps).
+    const window = 50;
+    const rolling = rows.map((r, i) => {
+      const start = Math.max(0, i - window + 1);
+      const slice = rows.slice(start, i + 1);
+      const mean = slice.reduce((s, x) => s + x.loss, 0) / slice.length;
+      return { step: r.step, loss: mean };
+    });
+    svg.append("path").attr("class", "rolling").attr("d", line(rolling));
+  }
+
+  return svg.node();
 }
 
 /* ------------------------------------------------------------

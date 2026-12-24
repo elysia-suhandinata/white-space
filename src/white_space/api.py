@@ -172,14 +172,11 @@ def hitrates() -> dict[str, Any]:
 def results() -> dict[str, Any]:
     """Everything the Model Lab view needs: available CSV tables, figure
     filenames, and the three headline percentages."""
-    # train_loss.csv is 4,000 rows of per-step loss. The train_loss.png
-    # figure shows all the information at a glance, so we skip the raw
-    # table from the Model Lab view.
-    skip = {"train_loss.csv"}
+    # Model Lab draws the training-loss curve natively in SVG, so it
+    # needs the per-step rows. The CSV is about 4,000 rows / ~60 KB,
+    # which is fine to ship in the single /api/results payload.
     csvs: list[dict[str, Any]] = []
     for csv in sorted(RESULTS_DIR.glob("*.csv")):
-        if csv.name in skip:
-            continue
         try:
             df = pd.read_csv(csv)
         except Exception:
