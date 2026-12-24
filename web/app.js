@@ -1363,7 +1363,11 @@ filterChips.forEach(btn => {
     state.filters[g] = !state.filters[g];
     btn.setAttribute("aria-pressed", state.filters[g] ? "true" : "false");
     renderGraph();
-    renderPanelRecommendations();
+    if (state.view === "whitespace" && state.whitespaceData) {
+      renderWhitespacePanel(state.whitespaceData);
+    } else {
+      renderPanelRecommendations();
+    }
   });
 });
 

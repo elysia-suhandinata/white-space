@@ -825,6 +825,12 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
 #app[data-view="lab"] #map-controls {
   display: none;
 }
+
+/* Back and Save trail are Explore-only controls. */
+#app[data-view="whitespace"] #back-btn,
+#app[data-view="whitespace"] #save-trail-btn {
+  display: none;
+}
 #app:not([data-view="whitespace"]) #whitespace-controls { display: none; }
 
 /* =============================================================
