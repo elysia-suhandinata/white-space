@@ -1,25 +1,20 @@
 # White Space
 
-White Space is a knowledge discovery application that compares recommendations based on semantic similarity with those learned from human browsing behavior.
+White Space is a knowledge discovery app that compares two ways of recommending related Wikipedia articles: by how similar their text is, and by how readers actually move between them.
 
-The project investigates whether fine-tuning a text embedding model on Wikipedia clickstream data can identify relationships that conventional text-similarity models overlook. It was inspired by [SmallUniverse](https://smalluniverse.io/), a browser game centered on connecting seemingly unrelated topics.
+It tests whether fine-tuning a text embedding model on Wikipedia clickstream data can find connections that text-similarity models overlook. The idea came from [SmallUniverse](https://smalluniverse.io/), a browser game about connecting seemingly unrelated topics.
 
 ![White Space Explore interface](docs/explore.png)
 
-## Application
+## What it does
 
-White Space has three views:
+- **Explore:** An interactive graph of related articles, labelled by which model recommended them. A curiosity slider shifts the ranking from familiar to unexpected.
+- **My Notes:** Suggests related topics that a folder of Markdown notes (including an Obsidian vault) does not mention.
+- **Model Lab:** The experimental results and training methodology.
 
-- **Explore:** An interactive graph of related Wikipedia articles, categorized by which model recommended them. A curiosity slider adjusts the ranking between semantic similarity, behavioral similarity, and novelty.
-- **My Notes:** Suggests related topics not already mentioned in a folder of Markdown notes, including Obsidian vaults.
-- **Model Lab:** Presents the experimental results, model comparisons, and training methodology.
+## Quick start
 
-## Quick Start
-
-### Requirements
-
-- Python 3.12
-- [uv](https://docs.astral.sh/uv/)
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/elysia-suhandinata/white-space.git
@@ -30,52 +25,13 @@ uv run scripts/fetch_artifacts.py
 uv run uvicorn white_space.api:app
 ```
 
-Open http://127.0.0.1:8000 in your browser.
+Open http://127.0.0.1:8000.
 
-The artifact download retrieves approximately 643 MB of processed data, trained model weights, and cached embeddings from the [GitHub release](https://github.com/elysia-suhandinata/white-space/releases/tag/data-v1).
-
-No additional training is required to run the application.
-
-## Methodology
-
-### Dataset
-
-The project uses the November 2026 English Wikipedia Clickstream dataset, which records aggregate navigation counts between Wikipedia articles.
-
-After filtering and preprocessing, the dataset contains:
-
-| Dataset characteristic | Value |
-|---|---:|
-| Article-to-article pairs | Approximately 2.8 million |
-| Unique articles | 99,992 |
-| Article introductions retrieved | 99,949 |
-| Train/validation/test split | 80/10/10 |
-
-The dataset is split by source article rather than by individual click pair to evaluate generalization to sources whose outgoing click history was withheld during training.
-
-### Model
-
-BGE-small-en-v1.5 was fine-tuned in PyTorch using contrastive learning. The training objective encourages higher similarity between article pairs connected by observed reader behavior.
-
-| Training parameter | Value |
-|---|---|
-| Base model | BAAI/bge-small-en-v1.5 |
-| Embedding dimensions | 384 |
-| Sampled training pairs | 500,000 |
-| Epochs | 1 |
-| Batch size | 128 |
-| Optimizer | AdamW |
-| Learning rate | 2e-5 |
-| Temperature | 0.05 |
-| Maximum input length | 128 tokens |
-| Hardware | Google Colab T4 GPU |
-| Training time | Approximately 2 hours |
+`fetch_artifacts.py` downloads about 643 MB of processed data, model weights and cached embeddings from the [data release](https://github.com/elysia-suhandinata/white-space/releases/tag/data-v1). No training is needed to run the app.
 
 ## Results
 
-The fine-tuned model was evaluated against eight baselines using Recall@10, NDCG@10, novelty, and coverage.
-
-The main results below use the stricter held-out test subset, which excludes observed pairs whose reverse connection appeared in training.
+The fine-tuned model was compared with eight baselines on a held-out test set. The table uses the stricter subset, which excludes pairs whose reverse connection appeared in training.
 
 | Model | Recall@10 | NDCG@10 | Novelty | Coverage |
 |---|---:|---:|---:|---:|
@@ -89,118 +45,73 @@ The main results below use the stricter held-out test subset, which excludes obs
 | Original BGE-small | 0.0932 | 0.1800 | 17.17 | 41.9% |
 | **Fine-tuned BGE-small** | 0.1226 | **0.2258** | **17.52** | 43.1% |
 
-Fine-tuning improved Recall@10 by approximately 32% and NDCG@10 by 25% relative to the original BGE-small model. Compared with weighted co-target, the fine-tuned model achieved nearly identical recall and 20% higher ranking performance.
+Fine-tuning improved Recall@10 by 32% and NDCG@10 by 25% over the original BGE-small. Reverse clicks scores zero here by construction, because it can only recommend articles whose reversed pair appeared in training.
 
-Reverse clicks scores zero on this subset by construction, because it can only recommend articles whose reversed pair appeared in training.
+Where the two BGE-small models disagreed, recommendations made only by the fine-tuned model matched observed reader clicks about twice as often:
 
-### Recommendation Overlap
-
-Recommendations from the original and fine-tuned models were grouped according to which model identified them.
-
-| Recommendation category | Observed click match rate |
+| Recommended by | Matched observed clicks |
 |---|---:|
-| Shared by both models | 35.3% |
+| Both models | 35.3% |
 | Fine-tuned model only | 14.5% |
 | Original model only | 7.0% |
 
-Recommendations unique to the fine-tuned model were approximately twice as likely to match observed reader clicks as those unique to the original model.
-
-### Relevance and Novelty
-
 ![Relevance and novelty](results/figures/relevance_novelty_test.png)
 
-The Balanced curiosity setting achieved the highest NDCG@10. Moving toward Unexpected increased recommendation novelty but reduced agreement with observed reader behavior.
+The Balanced slider setting gave the highest NDCG@10. Moving toward Unexpected raised novelty and lowered agreement with reader behavior.
 
-### Training Loss
+## How it was built
 
-![Contrastive training loss](results/figures/train_loss.png)
+**Data.** The November 2026 English Wikipedia Clickstream: about 2.8 million article-to-article pairs across 99,992 articles, split 80/10/10 by source article so that test sources' outgoing clicks are never seen in training.
 
-Training loss decreased across 3,907 optimization steps.
+**Model.** BGE-small-en-v1.5 fine-tuned in PyTorch with a contrastive objective on 500,000 sampled pairs (one epoch, batch size 128, AdamW at 2e-5), taking about two hours on a Colab T4 GPU. Full settings are in `scripts/train.py`.
 
-## Reproducing the Experiments
+**Tooling.** Implementation was carried out with Claude Code under the working rules in `CLAUDE.md`.
 
-To reproduce the data pipeline, training, and evaluation from scratch, first clone the repository and install the dependencies using the Quick Start instructions.
+## Reproducing the experiments
 
-### 1. Download and prepare the dataset
+After the `uv sync` step above:
 
 ```bash
+# 1. Data (441 MB download; fetching article text takes about 2 hours)
 uv run scripts/download_data.py
 uv run scripts/build_dataset.py
 uv run scripts/fetch_text.py --contact you@example.com
-```
 
-The raw clickstream download is approximately 441 MB compressed. Retrieving article introductions took approximately two hours using batched MediaWiki API requests.
-
-### 2. Evaluate baseline models
-
-```bash
-uv run scripts/run_baselines.py
+# 2. Baselines (embeddings take 15 to 45 minutes per model on CPU)
 uv run scripts/run_baselines.py --split test
-```
 
-Pretrained article embeddings are cached and reused across evaluations. On CPU, computing them took about 14 minutes for MiniLM and 46 minutes for BGE-small.
-
-### 3. Fine-tune BGE-small
-
-```bash
+# 3. Fine-tuning (about 2 hours on a T4 GPU)
 uv run scripts/train.py
-```
 
-Training took approximately two hours on a Google Colab T4 GPU. CPU training time was not benchmarked. Training on Apple's MPS backend failed with PyTorch 2.15 on macOS 14.5, so a GPU runtime such as Colab is recommended.
-
-### 4. Evaluate recommendation overlap
-
-```bash
-uv run scripts/disagreement.py
+# 4. Model comparison and curiosity slider
 uv run scripts/disagreement.py --split test
-```
-
-### 5. Evaluate the curiosity slider
-
-```bash
-uv run scripts/slider_eval.py
 uv run scripts/slider_eval.py --split test
 ```
 
-Experimental results and figures are saved in `results/`.
+Results and figures are written to `results/`. Training on Apple's MPS backend failed with PyTorch 2.15 on macOS 14.5, so use a GPU runtime such as Colab for step 3.
 
-## Repository Structure
+## Repository structure
 
 ```text
 app/                Streamlit fallback interface
-docs/               Design specification and application screenshots
+docs/               Design specification and screenshots
 examples/vault/     Sample Markdown notes
 results/            Experimental results and figures
 scripts/            Data preparation, training and evaluation
 src/white_space/    Model, recommendation logic, evaluation and API
-web/                D3.js frontend
+web/                D3.js front end
 CLAUDE.md           Working rules for the coding agent
 ```
 
-Processed datasets, model weights, and embedding caches are excluded from Git and distributed through the [artifact release](https://github.com/elysia-suhandinata/white-space/releases/tag/data-v1).
-
-## Technologies
-
-- Python
-- PyTorch
-- Sentence Transformers
-- FastAPI
-- D3.js
-- uv
-
 ## Limitations
 
-Wikipedia browsing behavior is influenced by existing hyperlinks, article popularity, and current events. Novelty measures article rarity rather than perceived usefulness or surprise.
+Wikipedia clicks reflect existing hyperlinks and article popularity. These results show better prediction of reader behavior, not that the recommendations are more useful; that would need a user study.
 
-The experimental results demonstrate improved prediction of reader behavior, but a separate user study would be required to establish whether the recommendations improve knowledge discovery.
+## Data and references
 
-## Data Sources and References
-
-- [Wikipedia Clickstream](https://dumps.wikimedia.org/other/clickstream/), November 2026 English release.
-- [MediaWiki API](https://en.wikipedia.org/w/api.php), used to retrieve article introductions.
-- [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5)
-- [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
-- [all-mpnet-base-v2](https://huggingface.co/sentence-transformers/all-mpnet-base-v2)
+- [Wikipedia Clickstream](https://dumps.wikimedia.org/other/clickstream/), November 2026 English release
+- [MediaWiki API](https://en.wikipedia.org/w/api.php), for article introductions
+- [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5), [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), [all-mpnet-base-v2](https://huggingface.co/sentence-transformers/all-mpnet-base-v2)
 
 Wulczyn, E., & Taraborelli, D. (2015). *Wikipedia Clickstream*. Figshare. https://doi.org/10.6084/m9.figshare.1305770
 
@@ -208,16 +119,8 @@ Xiao, S., Liu, Z., Zhang, P., Muennighoff, N., Lian, D., & Nie, J.-Y. (2023). *C
 
 Reimers, N., & Gurevych, I. (2019). *Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks*. https://arxiv.org/abs/1908.10084
 
-## Development
-
-Implementation was carried out with Claude Code under the working rules in `CLAUDE.md`. The project report discusses how the agent was used and where its output needed checking.
-
 ## License
 
-The source code is licensed under the MIT License. Wikipedia-derived article text is used under CC BY-SA 4.0.
+Code is under the MIT License. Wikipedia-derived text is used under CC BY-SA 4.0.
 
-## Author
-
-Elysia Suhandinata
-
-Developed as an individual final project for the Deep Learning and AI course at Columbia University, Fall 2026.
+Built by Elysia Suhandinata as an individual final project for Deep Learning and AI, Columbia University, Fall 2026.
