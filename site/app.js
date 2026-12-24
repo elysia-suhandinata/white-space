@@ -405,6 +405,22 @@ vaultPath.value = "examples/vault";
 
 function displayName(title) { return title.replace(/_/g, " "); }
 function firstSentence(t) { if (!t) return ""; return t.trim().split(/(?<=[.!?])\s+/)[0] || t; }
+// Preview-length truncation that never cuts inside a word. Used for
+// the hover tooltip, where splitting by sentence ends up chopping at
+// "R." in "Curtis R. Priem…" and other abbreviations.
+function truncateToWord(t, max = 140) {
+  if (!t) return "";
+  t = t.trim();
+  if (t.length <= max) return t;
+  let cut = t.slice(0, max);
+  // Drop the trailing partial word so the ellipsis follows a whole
+  // word; `.*\s\S*$` is greedy, so group 1 is everything up to the
+  // last whitespace in the slice.
+  const m = cut.match(/^(.*)\s\S*$/);
+  if (m) cut = m[1];
+  cut = cut.replace(/[\s,;:]+$/, "");
+  return cut + "…";
+}
 function ordinal(n) {
   if (n == null) return "—";
   const v = n % 100;
@@ -2993,8 +3009,8 @@ function onNodeHover(ev, d, on) {
     fetchWikiSummary(forId).then(s => {
       if (hoverPendingId !== forId) return;
       if (!s) return;
-      const first = firstSentence(s.intro || s.introShort || "");
-      if (first) hoverCard.querySelector(".hc-body").textContent = first;
+      const preview = truncateToWord(s.intro || s.introShort || "", 140);
+      if (preview) hoverCard.querySelector(".hc-body").textContent = preview;
     });
   }, HOVER_DELAY_MS);
 }
