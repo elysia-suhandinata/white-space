@@ -738,6 +738,13 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   font-size: 14px;
   z-index: 10;
 }
+.ws-bar-prefix {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.ws-bar-prefix[hidden], .ws-bar-dot[hidden] { display: none; }
 .ws-bar-name { font-weight: 500; color: var(--text-primary); }
 .ws-bar-count { color: var(--text-secondary); }
 .ws-bar-dot { color: var(--text-muted); font-weight: 500; }

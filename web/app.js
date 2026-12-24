@@ -164,6 +164,8 @@ const wsEmptyError = document.getElementById("ws-empty-error");
 const loadVaultBtn = document.getElementById("load-vault");
 const wsBarName = document.getElementById("ws-bar-name");
 const wsBarCount = document.getElementById("ws-bar-count");
+const wsBarPrefix = document.getElementById("ws-bar-prefix");
+const wsBarPrefixDot = document.getElementById("ws-bar-prefix-dot");
 const wsChangeBtn = document.getElementById("ws-change-btn");
 const wsBarInfo = document.getElementById("ws-bar-info");
 const wsBarTooltip = document.getElementById("ws-bar-tooltip");
@@ -1705,6 +1707,12 @@ function updateWhitespaceUI() {
   if (whitespaceLoadedBar) whitespaceLoadedBar.hidden = !inView || showCard || !loaded;
   if (loaded && inView) {
     const d = state.whitespaceData;
+    // Examples lead with a small "Example" prefix so the two shipped
+    // collections are visibly flagged; the user's own folder shows its
+    // folder name alone.
+    const isExample = Boolean(d.collectionIsExample);
+    if (wsBarPrefix) wsBarPrefix.hidden = !isExample;
+    if (wsBarPrefixDot) wsBarPrefixDot.hidden = !isExample;
     if (wsBarName) wsBarName.textContent = d.collectionName || "My notes";
     if (wsBarCount) {
       const n = d.notes.length;
