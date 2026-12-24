@@ -717,6 +717,12 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
    White Space vault
    ============================================================= */
 
+/* The HTML [hidden] attribute's implicit display:none is overridden by
+ * the explicit display:flex / display:inline-flex on the bar and card
+ * below, so make [hidden] win for both. */
+#whitespace-controls[hidden],
+#whitespace-loaded-bar[hidden] { display: none !important; }
+
 /* My notes loaded state — slim bar at the top-left of the map. */
 #whitespace-loaded-bar {
   position: absolute;
@@ -781,6 +787,16 @@ button:hover { color: var(--text-primary); border-color: var(--text-muted); }
   font-size: 15px;
   line-height: 1.55;
   margin: 0 0 4px;
+}
+.ws-empty-error {
+  color: #d87a6c;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #a8564a;
+  background: rgba(216, 122, 108, 0.08);
+  border-radius: var(--radius-medium);
 }
 .vault-row {
   display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;

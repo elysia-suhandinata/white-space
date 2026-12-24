@@ -72,6 +72,7 @@ const state = {
   trail: [],
   blindspotCache: new Map(),  // title -> Map(curiosity -> response)
   whitespaceData: null,       // last loaded My notes payload
+  wsShowCard: true,           // show the empty-state card over the map
 };
 
 // Explore and My notes each keep their own snapshot of the shared graph
@@ -151,6 +152,8 @@ const vaultOwnFields = document.getElementById("vault-own-fields");
 const vaultPath = document.getElementById("vault-path");
 const hideCoveredInput = document.getElementById("hide-covered");
 const whitespaceLoadedBar = document.getElementById("whitespace-loaded-bar");
+const wsEmptyError = document.getElementById("ws-empty-error");
+const loadVaultBtn = document.getElementById("load-vault");
 const wsBarName = document.getElementById("ws-bar-name");
 const wsBarCount = document.getElementById("ws-bar-count");
 const wsChangeBtn = document.getElementById("ws-change-btn");
@@ -992,6 +995,7 @@ function captureCurrentView() {
     viewSnapshots.whitespace = {
       ...base,
       whitespaceData: state.whitespaceData,
+      wsShowCard: state.wsShowCard,
     };
   }
 }
@@ -1039,6 +1043,9 @@ function restoreBlindspot(snap) {
 function restoreWhitespace(snap) {
   restorePositionsFromSnap(snap);
   state.whitespaceData = snap.whitespaceData;
+  state.wsShowCard = snap.wsShowCard !== undefined
+    ? snap.wsShowCard
+    : !snap.whitespaceData;
   if (snap.whitespaceData) {
     renderWhitespacePanel(snap.whitespaceData);
   } else {
@@ -1187,6 +1194,12 @@ document.getElementById("restart-btn").addEventListener("click", () => {
   if (v === "whitespace") {
     viewSnapshots.whitespace = null;
     state.whitespaceData = null;
+    state.wsShowCard = true;
+    wsClearLoadError();
+    if (loadVaultBtn) {
+      loadVaultBtn.disabled = false;
+      loadVaultBtn.textContent = "Load collection";
+    }
     clearMap();
     panelEmpty.hidden = false; panelBody.hidden = true;
     updateWhitespaceUI();
@@ -1388,13 +1401,18 @@ vaultOwn.addEventListener("change", () => vaultOwnFields.hidden = !vaultOwn.chec
 
 document.getElementById("load-vault").addEventListener("click", loadWhitespace);
 
-// "Change" on the loaded-state bar returns to the empty-state card.
+// "Change" on the loaded-state bar reopens the empty-state card over
+// the map without discarding the current collection, so pressing
+// Escape (or the X implied by picking the same thing again) brings
+// the loaded view back.
 if (wsChangeBtn) {
   wsChangeBtn.addEventListener("click", () => {
-    viewSnapshots.whitespace = null;
-    state.whitespaceData = null;
-    clearMap();
-    panelEmpty.hidden = false; panelBody.hidden = true;
+    wsClearLoadError();
+    if (loadVaultBtn) {
+      loadVaultBtn.disabled = false;
+      loadVaultBtn.textContent = "Load collection";
+    }
+    state.wsShowCard = true;
     updateWhitespaceUI();
   });
 }
@@ -1420,10 +1438,32 @@ function collectionDisplayName() {
   return parts[parts.length - 1] || "My notes";
 }
 
+function wsShowLoadError(message) {
+  if (!wsEmptyError) return;
+  wsEmptyError.textContent = message;
+  wsEmptyError.hidden = false;
+}
+function wsClearLoadError() {
+  if (!wsEmptyError) return;
+  wsEmptyError.hidden = true;
+  wsEmptyError.textContent = "";
+}
+
 async function loadWhitespace() {
   clearMap();
   const folder = vaultSample.checked ? "examples/vault" : vaultPath.value.trim();
-  if (!folder) return;
+  if (!folder) {
+    wsShowLoadError("Enter a folder path or pick the sample collection.");
+    return;
+  }
+  // Loading state: disable the button and show the pending label.
+  wsClearLoadError();
+  let originalLabel = "Load collection";
+  if (loadVaultBtn) {
+    originalLabel = loadVaultBtn.textContent;
+    loadVaultBtn.disabled = true;
+    loadVaultBtn.textContent = "Loading…";
+  }
   let data;
   try {
     data = await api("/api/whitespace", {
@@ -1431,8 +1471,13 @@ async function loadWhitespace() {
       body: JSON.stringify({ folder, hide_covered: hideCoveredInput.checked }),
     });
   } catch (err) {
-    panelEmpty.hidden = false; panelBody.hidden = true;
-    panelEmpty.textContent = `Failed to load vault: ${err.message}`;
+    // Keep the card open and show the error in it. Don't touch
+    // state.whitespaceData — the previous collection (if any) survives.
+    if (loadVaultBtn) {
+      loadVaultBtn.disabled = false;
+      loadVaultBtn.textContent = originalLabel;
+    }
+    wsShowLoadError(`Couldn't load that folder: ${err.message}`);
     return;
   }
 
@@ -1525,7 +1570,14 @@ async function loadWhitespace() {
   restartSim(0.6);
   renderGraph();
   state.whitespaceData = data;  // cached for the view snapshot
+  state.wsShowCard = false;     // load succeeded — hide the card
   renderWhitespacePanel(data);
+  // Reset the Load button so a later visit to the card shows the
+  // default label again.
+  if (loadVaultBtn) {
+    loadVaultBtn.disabled = false;
+    loadVaultBtn.textContent = "Load collection";
+  }
   updateWhitespaceUI();
   setTimeout(() => { freezeNodes(); fitTo(nodes.map(n => n.id), 500); }, 180);
 }
@@ -1612,14 +1664,16 @@ svg.on("click", () => {
 });
 
 function updateWhitespaceUI() {
-  // In My notes, show the empty-state card when no collection is
-  // loaded and the slim loaded-state bar when one is. Everywhere else
-  // both are hidden via CSS.
-  const loaded = Boolean(state.whitespaceData);
+  // In My notes, show the empty-state card when state.wsShowCard is
+  // true, otherwise show the slim loaded bar (if a collection is
+  // loaded). The two are mutually exclusive — the bar never appears
+  // while the card is open. Everywhere else both are hidden via CSS.
   const inView = state.view === "whitespace";
-  if (whitespaceControls) whitespaceControls.hidden = !inView || loaded;
-  if (whitespaceLoadedBar) whitespaceLoadedBar.hidden = !inView || !loaded;
-  if (loaded && inView && state.whitespaceData) {
+  const showCard = Boolean(state.wsShowCard);
+  const loaded = Boolean(state.whitespaceData);
+  if (whitespaceControls) whitespaceControls.hidden = !inView || !showCard;
+  if (whitespaceLoadedBar) whitespaceLoadedBar.hidden = !inView || showCard || !loaded;
+  if (loaded && inView) {
     const d = state.whitespaceData;
     if (wsBarName) wsBarName.textContent = d.collectionName || "My notes";
     if (wsBarCount) {
@@ -2049,6 +2103,13 @@ window.addEventListener("keydown", (ev) => {
     hoverCard.hidden = true; hoverCard.classList.remove("visible");
     hideTooltip(curiosityTooltip);
     if (wsBarTooltip) hideTooltip(wsBarTooltip);
+    // In My notes, Escape closes the empty-state card provided a
+    // collection is already loaded under it. Does nothing in the
+    // first-visit case where no collection exists.
+    if (state.view === "whitespace" && state.wsShowCard && state.whitespaceData) {
+      state.wsShowCard = false;
+      updateWhitespaceUI();
+    }
   }
 });
 
